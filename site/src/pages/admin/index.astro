@@ -1,0 +1,72 @@
+---
+import Base from "../../layouts/Base.astro";
+import { env } from "cloudflare:workers";
+import { listQueue, getStats } from "../../lib/db";
+import { runExport, EXPORT_KEY } from "../../lib/export";
+import { num, relTime, years } from "../../lib/format";
+
+let flash = "";
+if (Astro.request.method === "POST") {
+  const f = await Astro.request.formData();
+  if (f.get("action") === "export") {
+    const r = await runExport(env.DB, env.FILES);
+    flash = `صدرت البيانات المفتوحة: ${num(r.entries)} مدخل.`;
+  }
+}
+const [queue, stats, exp] = await Promise.all([listQueue(), getStats(), env.FILES.head(EXPORT_KEY)]);
+const KIND: Record<string, string> = { entry: "مدخل جديد", edit: "تعديل", screenshot: "لقطة", memory: "ذكرى", translation: "ترجمة" };
+const ORIGIN: Record<string, string> = { seeded: "من أداة الجمع", public: "من زائر", admin: "من الفريق" };
+---
+<Base title="لوحة المراجعة" crumbs={[{ label: "لوحة المراجعة" }]} noindex>
+  {flash && <div class="notice ok">{flash}</div>}
+  <div class="layout">
+    <section class="box">
+      <div class="box-head"><span>بانتظار المراجعة</span><small>{num(queue.length)} عنصر</small></div>
+      {queue.length === 0 ? (
+        <div class="empty">لا شيء بانتظار المراجعة. شغل أداة الجمع أو <a href="/admin/new">أضف مدخلا</a>.</div>
+      ) : (
+        <table class="grid stack">
+          <thead><tr><th>العنصر</th><th>النوع</th><th>المصدر</th><th>السنوات</th><th>لقطات</th><th>منذ</th></tr></thead>
+          <tbody>
+            {queue.map((q) => (
+              <tr>
+                <td>
+                  {q.entry_id ? <a class="t-title" href={`/admin/e/${q.entry_id}`}>{q.name_ar || "(بلا اسم)"}</a> : <span>#{q.id}</span>}
+                  {q.name_latin && <span class="t-desc" dir="ltr"> ({q.name_latin})</span>}
+                  {q.url && <div class="t-desc" dir="ltr" style="text-align:right">{q.url}</div>}
+                  {q.needs_arabic ? <span class="badge-state draft">بحاجة لنسخة عربية</span> : null}
+                </td>
+                <td>{KIND[q.kind]}</td>
+                <td><span class={`badge-state ${q.origin}`}>{ORIGIN[q.origin]}</span></td>
+                <td style="white-space:nowrap">{years({ start_year: q.start_year, end_year: q.end_year, start_approx: 0, end_approx: 0, still_active: 0 })}</td>
+                <td class="num">{num(q.shots)}</td>
+                <td class="side">{relTime(q.created_at)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+    <aside>
+      <section class="box">
+        <div class="box-head"><span>أدوات</span></div>
+        <div class="box-body">
+          <p><a class="btn primary" href="/admin/new">أضف مدخلا جديدا</a></p>
+          <form method="post">
+            <input type="hidden" name="action" value="export" />
+            <button class="btn" type="submit">صدر البيانات المفتوحة الآن</button>
+          </form>
+          <p class="t-desc">آخر تصدير: {exp ? num(exp.uploaded.toISOString().slice(0, 16).replace("T", " ")) : "لم يحدث بعد"}. يتم تلقائيا كل ليلة.</p>
+        </div>
+      </section>
+      <section class="box">
+        <div class="box-head soft"><span>الأرقام</span></div>
+        <div class="box-body stats">
+          منشور: <b>{num(stats.entries)}</b><br />
+          بانتظار المراجعة: <b>{num(stats.pending)}</b><br />
+          لقطات: <b>{num(stats.screenshots)}</b>
+        </div>
+      </section>
+    </aside>
+  </div>
+</Base>

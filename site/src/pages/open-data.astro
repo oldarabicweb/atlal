@@ -1,0 +1,21 @@
+---
+import Base from "../layouts/Base.astro";
+import { env } from "cloudflare:workers";
+import { EXPORT_KEY } from "../lib/export";
+import { num } from "../lib/format";
+
+const head = await env.FILES.head(EXPORT_KEY);
+---
+<Base title="البيانات المفتوحة" crumbs={[{ label: "البيانات المفتوحة" }]}>
+  <section class="box">
+    <div class="box-head"><span>البيانات المفتوحة</span></div>
+    <div class="box-body" style="font-size:14px;line-height:1.9">
+      <p>محتوى أطلال المنشور كله متاح للتحميل كملف JSON واحد، يحدث تلقائيا كل ليلة، بترخيص CC BY-SA 4.0. يضم المدخلات وترجماتها والتصنيفات والروابط والذكريات وبيانات لقطات الشاشة (دون الصور نفسها).</p>
+      {head ? (
+        <p><a class="btn primary" href="/open-data.json">تحميل البيانات</a> <span class="t-desc">آخر تحديث: {num(head.uploaded.toISOString().slice(0, 10))} · الحجم: {num(Math.ceil(head.size / 1024))} ك.ب</span></p>
+      ) : (
+        <p class="t-desc">لم يصدر أول ملف بعد.</p>
+      )}
+    </div>
+  </section>
+</Base>

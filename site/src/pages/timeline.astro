@@ -1,0 +1,39 @@
+---
+import Base from "../layouts/Base.astro";
+import EntryTable from "../components/EntryTable.astro";
+import { timelineCounts, listEntries } from "../lib/db";
+import { num } from "../lib/format";
+import { cachePage } from "../lib/cache";
+import { SCOPE_END_YEAR } from "@atlal/shared";
+
+const counts = await timelineCounts();
+const byYear = new Map(counts.map((c) => [c.year, c.count]));
+const first = Math.min(1993, ...counts.map((c) => c.year));
+const yearsList = Array.from({ length: SCOPE_END_YEAR - first + 1 }, (_, i) => first + i);
+const max = Math.max(1, ...counts.map((c) => c.count));
+const yp = Astro.url.searchParams.get("year");
+const year = yp && /^\d{4}$/.test(yp) ? Number(yp) : null;
+const list = year ? await listEntries({ from: year, to: year, sort: "year", limit: 200 }) : null;
+cachePage(Astro, []);
+---
+<Base title="الخط الزمني" active="timeline" crumbs={[{ label: "الخط الزمني" }]}>
+  <section class="box">
+    <div class="box-head"><span>الخط الزمني للويب العربي</span><small>عدد المدخلات التي بدأت في كل سنة</small></div>
+    <div class="timeline">
+      {yearsList.map((y) => (
+        <a href={`/timeline?year=${y}`} class={year === y ? "on" : ""} title={`${num(y)}: ${num(byYear.get(y) ?? 0)} مدخل`}>
+          <span class="c">{byYear.get(y) ? num(byYear.get(y)!) : ""}</span>
+          <span class="bar" style={`height:${((byYear.get(y) ?? 0) / max) * 100}%`}></span>
+        </a>
+      ))}
+    </div>
+    <div class="timeline-years">{yearsList.map((y) => <span>{num(String(y).slice(2))}</span>)}</div>
+  </section>
+  {year && list && (
+    <section class="box">
+      <div class="box-head soft"><span>ما كان نشطا في سنة {num(year)}</span><small>{num(list.total)} مدخل</small></div>
+      <EntryTable items={list.items} emptyText="لا توجد مدخلات معروفة لهذه السنة بعد." />
+    </section>
+  )}
+  {!year && <div class="notice">اختر سنة من الخط الزمني لترى ما كان نشطا فيها من مواقع وبرامج ومشاريع.</div>}
+</Base>

@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.wrangler/
+.astro/
+.remember/
+.env
+.dev.vars
+seeder/.cache/
+seeder/out/
+.cloudflare/

@@ -1,0 +1,44 @@
+---
+import type { ListItem } from "../lib/db";
+import { years, num, STATUS_AR } from "../lib/format";
+
+interface Props {
+  items: ListItem[];
+  emptyText?: string;
+}
+const { items, emptyText = "لا توجد مدخلات بعد في هذا القسم." } = Astro.props;
+---
+{items.length === 0 ? (
+  <div class="empty">{emptyText}</div>
+) : (
+  <table class="grid stack">
+    <thead>
+      <tr>
+        <th>المدخل</th>
+        <th>النوع</th>
+        <th>سنوات النشاط</th>
+        <th>البلد</th>
+        <th>المنصة</th>
+        <th>الحالة</th>
+        <th title="لقطات / ذكريات">لقطات</th>
+      </tr>
+    </thead>
+    <tbody>
+      {items.map((e) => (
+        <tr>
+          <td>
+            <a class="t-title" href={`/e/${e.slug}`}>{e.name_ar}</a>
+            {e.name_latin && <span class="t-desc" dir="ltr"> ({e.name_latin})</span>}
+            {e.summary && <div class="t-desc">{e.summary.length > 140 ? e.summary.slice(0, 140) + "…" : e.summary}</div>}
+          </td>
+          <td style="white-space:nowrap">{e.type_name ?? ""}</td>
+          <td style="white-space:nowrap">{years(e)}</td>
+          <td>{e.countries ?? ""}</td>
+          <td>{e.platforms ?? ""}</td>
+          <td style="white-space:nowrap">{STATUS_AR[e.status]}</td>
+          <td class="num">{num(e.shots)} / {num(e.memories)}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+)}

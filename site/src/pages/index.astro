@@ -1,0 +1,58 @@
+---
+import Base from "../layouts/Base.astro";
+import EntryTable from "../components/EntryTable.astro";
+import { getSections, getStats, latestEntries } from "../lib/db";
+import { num, relTime } from "../lib/format";
+import { cachePage } from "../lib/cache";
+
+const [sections, stats, latest] = await Promise.all([getSections(), getStats(), latestEntries(8)]);
+cachePage(Astro, []);
+---
+<Base active="home" description="أطلال: مكتبة ومتحف للويب العربي القديم. منتديات ومدونات وبوابات وبرامج ومحاولات تعريب وترجمة، مرتبة تاريخيا.">
+  {sections.map((s) => (
+    <section class="box">
+      <div class="box-head"><span>{s.name_ar}</span></div>
+      <table class="grid stack">
+        <thead>
+          <tr><th></th><th>القسم</th><th style="text-align:center">المدخلات</th><th>آخر إضافة</th></tr>
+        </thead>
+        <tbody>
+          {s.subsections.map((sub) => (
+            <tr>
+              <td class="ic"><span class="icon" style={`background:${sub.color}`}>{sub.icon}</span></td>
+              <td>
+                <a class="t-title" href={`/s/${sub.slug}`}>{sub.name_ar}</a>
+                <div class="t-desc">{sub.description_ar}</div>
+              </td>
+              <td class="num">{num(sub.count)}</td>
+              <td class="side">
+                {sub.latest_slug ? (
+                  <><a href={`/e/${sub.latest_slug}`}>{sub.latest_name}</a><br />{relTime(sub.latest_at)}</>
+                ) : (
+                  <span>لا يوجد بعد</span>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  ))}
+
+  <section class="box">
+    <div class="box-head soft"><span>أحدث المدخلات</span><small><a href="/search?sort=recent">عرض الكل</a></small></div>
+    <EntryTable items={latest} emptyText="لم تنشر أي مدخلات بعد." />
+  </section>
+
+  <section class="box">
+    <div class="box-head soft"><span>إحصائيات الأطلال</span></div>
+    <div class="box-body stats">
+      المدخلات: <b>{num(stats.entries)}</b>
+      · لقطات الشاشة: <b>{num(stats.screenshots)}</b>
+      · الذكريات: <b>{num(stats.memories)}</b>
+      · الترجمات: <b>{num(stats.translations)}</b>
+      {stats.first_year && <> · أقدم مدخل: <b>{num(stats.first_year)}</b></>}
+      {Astro.locals.user && <> · بانتظار المراجعة: <b><a href="/admin">{num(stats.pending)}</a></b></>}
+    </div>
+  </section>
+</Base>

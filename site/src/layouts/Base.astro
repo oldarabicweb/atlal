@@ -1,0 +1,119 @@
+---
+import "../styles/site.css";
+import { canReview } from "../lib/auth";
+
+interface Props {
+  title?: string;
+  description?: string;
+  crumbs?: { href?: string; label: string }[];
+  active?: string;
+  noindex?: boolean;
+}
+
+const { title, description, crumbs = [], active = "", noindex = false } = Astro.props;
+const user = Astro.locals.user;
+const reviewer = canReview(user);
+const fullTitle = title ? `${title} | أطلال` : "أطلال: ذاكرة الويب العربي القديم";
+const q = Astro.url.searchParams.get("q") ?? "";
+const nav = [
+  { href: "/", label: "الرئيسية", key: "home" },
+  { href: "/timeline", label: "الخط الزمني", key: "timeline" },
+  { href: "/browse", label: "التصنيفات", key: "browse" },
+  { href: "/search", label: "بحث متقدم", key: "search" },
+  { href: "/about", label: "عن أطلال", key: "about" },
+];
+---
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    {description && <meta name="description" content={description} />}
+    {noindex && <meta name="robots" content="noindex" />}
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600&family=Noto+Naskh+Arabic:wght@400;600;700&display=swap" rel="stylesheet" />
+    <script is:inline>
+      (function () {
+        if (localStorage.getItem("atlal-nums") !== "western") return;
+        var E = "٠١٢٣٤٥٦٧٨٩";
+        function walk(n) {
+          if (n.nodeType === 3) {
+            var t = n.nodeValue, o = "";
+            for (var i = 0; i < t.length; i++) { var k = E.indexOf(t[i]); o += k >= 0 ? String(k) : t[i]; }
+            if (o !== t) n.nodeValue = o;
+          } else if (n.nodeType === 1 && n.tagName !== "SCRIPT" && n.tagName !== "TEXTAREA" && n.tagName !== "INPUT") {
+            for (var c = n.firstChild; c; c = c.nextSibling) walk(c);
+          }
+        }
+        document.addEventListener("DOMContentLoaded", function () { walk(document.body); });
+      })();
+    </script>
+  </head>
+  <body>
+    <header class="site-head">
+      <div class="wrap">
+        <a class="logo" href="/"><b>أطلال</b><small>ذاكرة الويب العربي القديم</small></a>
+        <div class="userbar">
+          {user ? (
+            <>مرحبا بك يا {user.name}{reviewer && <> · <a href="/admin">لوحة المراجعة</a></>} · <a href="/logout">خروج</a></>
+          ) : (
+            <>مرحبا بك يا زائر · <a href="/login">تسجيل الدخول</a></>
+          )}
+        </div>
+      </div>
+    </header>
+    <div class="navbar">
+      <div class="wrap">
+        <nav>
+          {nav.map((n) => <a href={n.href} class={active === n.key ? "on" : ""}>{n.label}</a>)}
+          {reviewer && <a href="/admin/new">أضف مدخلا</a>}
+        </nav>
+        <form action="/search" method="get" role="search">
+          <input type="search" name="q" value={q} placeholder="ابحث في الأطلال..." aria-label="بحث" />
+          <button class="btn" type="submit">ابحث</button>
+        </form>
+      </div>
+    </div>
+    <div class="wrap">
+      {crumbs.length > 0 && (
+        <div class="crumbs">
+          <a href="/">الرئيسية</a>
+          {crumbs.map((c) => (
+            <>
+              <span class="sep">»</span>
+              {c.href ? <a href={c.href}>{c.label}</a> : <span>{c.label}</span>}
+            </>
+          ))}
+        </div>
+      )}
+      {crumbs.length === 0 && <div style="height:12px"></div>}
+      <main>
+        <slot />
+      </main>
+    </div>
+    <footer class="site-foot">
+      <div class="wrap">
+        <div>
+          محتوى أطلال متاح بترخيص <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ar" rel="license">المشاع الإبداعي CC BY-SA 4.0</a>
+          · <a href="/open-data">البيانات المفتوحة</a>
+          · <button class="numtoggle" id="numtoggle" type="button">الأرقام: ١٢٣ / 123</button>
+        </div>
+        <div class="badges">
+          <a class="b88" style="background:#5a7f2a" href="/about">عربي أولا</a>
+          <a class="b88" style="background:#2f5d8a" href="/open-data">OPEN DATA</a>
+          <span class="b88" style="background:#8a5a2b">RTL · UTF-8</span>
+        </div>
+      </div>
+    </footer>
+    <script is:inline>
+      document.getElementById("numtoggle").addEventListener("click", function () {
+        var w = localStorage.getItem("atlal-nums") === "western";
+        localStorage.setItem("atlal-nums", w ? "eastern" : "western");
+        location.reload();
+      });
+    </script>
+  </body>
+</html>

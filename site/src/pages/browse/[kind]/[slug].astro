@@ -1,0 +1,27 @@
+---
+import Base from "../../../layouts/Base.astro";
+import EntryTable from "../../../components/EntryTable.astro";
+import Filters from "../../../components/Filters.astro";
+import Pager from "../../../components/Pager.astro";
+import { getTerm, getTerms, listEntries } from "../../../lib/db";
+import { readFilters, PER_PAGE } from "../../../lib/query";
+import { num } from "../../../lib/format";
+import { cachePage } from "../../../lib/cache";
+
+const KINDS: Record<string, string> = { type: "النوع", field: "المجال", country: "البلد", platform: "المنصة" };
+const kind = Astro.params.kind!;
+if (!KINDS[kind]) return new Response(null, { status: 404 });
+const term = await getTerm(kind, Astro.params.slug!);
+if (!term) return new Response(null, { status: 404 });
+const { filters, values, page } = readFilters(Astro.url);
+const [list, terms] = await Promise.all([listEntries({ ...filters, [kind]: term.slug }), getTerms()]);
+cachePage(Astro, []);
+---
+<Base title={term.name_ar} active="browse" crumbs={[{ href: "/browse", label: "التصنيفات" }, { label: KINDS[kind] }, { label: term.name_ar }]}>
+  <section class="box">
+    <div class="box-head"><span>{KINDS[kind]}: {term.name_ar}</span><small>{num(list.total)} مدخل</small></div>
+    <Filters terms={terms} values={values} hide={[kind]} />
+    <EntryTable items={list.items} emptyText="لا توجد مدخلات هنا بعد." />
+    <Pager total={list.total} page={page} per={PER_PAGE} />
+  </section>
+</Base>

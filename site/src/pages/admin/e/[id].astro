@@ -1,0 +1,230 @@
+---
+import Base from "../../../layouts/Base.astro";
+import EntryForm from "../../../components/EntryForm.astro";
+import { env } from "cloudflare:workers";
+import {
+  getEntry, getTerms, getSubsections, saveEntry, publishEntry, writeRevision, reindexEntry,
+  rejectSubmission, purgeEntry, redactText, addScreenshot, updateScreenshots,
+} from "../../../lib/db";
+import { parseEntryForm, validateEntry, scopeWarning } from "../../../lib/forms";
+import { invalidate } from "../../../lib/cache";
+import { num, fileUrl } from "../../../lib/format";
+
+const id = Number(Astro.params.id);
+if (!Number.isInteger(id)) return new Response(null, { status: 404 });
+const uid = Astro.locals.user!.id;
+let errors: string[] = [];
+let flash = Astro.url.searchParams.get("saved") ? "حفظت المسودة." : "";
+
+if (Astro.request.method === "POST") {
+  const f = await Astro.request.formData();
+  const action = String(f.get("action"));
+  const current = await getEntry({ id }, { includeDraft: true });
+  if (!current) return new Response(null, { status: 404 });
+
+  if (action === "save") {
+    const input = parseEntryForm(f);
+    errors = validateEntry(input);
+    if (errors.length === 0) {
+      const { slug } = await saveEntry(input, { id, userId: uid });
+      if (current.state === "published") {
+        await writeRevision(id, uid, String(f.get("summary_note") || "تعديل"));
+        await reindexEntry(id);
+        await invalidate(Astro as never, [current.slug, slug]);
+        flash = "حفظت التعديلات ونشرت.";
+      } else if (f.get("then") === "publish") {
+        await publishEntry(id, uid);
+        await invalidate(Astro as never, [slug]);
+        return Astro.redirect(`/e/${slug}`);
+      } else {
+        flash = "حفظت المسودة.";
+      }
+    }
+  } else if (action === "publish") {
+    await publishEntry(id, uid);
+    await invalidate(Astro as never, [current.slug]);
+    return Astro.redirect(`/e/${current.slug}`);
+  } else if (action === "reject") {
+    const sub = await env.DB.prepare("SELECT id FROM submissions WHERE entry_id = ? AND kind = 'entry' AND state = 'pending'").bind(id).first<{ id: number }>();
+    if (sub) await rejectSubmission(sub.id, uid, String(f.get("note") ?? ""));
+    else await purgeEntry(id, String(f.get("note") ?? "رفض"), { deleteRow: true });
+    return Astro.redirect("/admin");
+  } else if (action === "remove") {
+    const note = String(f.get("note") ?? "").trim();
+    if (!note) errors = ["اكتب سبب الحذف."];
+    else {
+      await purgeEntry(id, note);
+      await invalidate(Astro as never, [current.slug]);
+      return Astro.redirect("/admin");
+    }
+  } else if (action === "redact") {
+    const needle = String(f.get("needle") ?? "");
+    const note = String(f.get("note") ?? "حذف بيانات شخصية");
+    if (needle.length < 3) errors = ["النص المراد حذفه قصير جدا."];
+    else {
+      await redactText(id, needle, note);
+      await invalidate(Astro as never, [current.slug]);
+      flash = "حذف النص من المدخل ومن كل نسخه السابقة.";
+    }
+  } else if (action === "upload") {
+    const file = f.get("file");
+    if (file instanceof File && file.size > 0) {
+      if (file.size > 3 * 1024 * 1024) errors = ["حجم الصورة أكبر من ٣ م.ب."];
+      else if (!/^image\/(webp|png|jpeg|gif)$/.test(file.type)) errors = ["نوع الصورة غير مدعوم."];
+      else {
+        const ext = file.type.split("/")[1].replace("jpeg", "jpg");
+        const key = `shots/${id}/${crypto.randomUUID()}.${ext}`;
+        await env.FILES.put(key, await file.arrayBuffer(), { httpMetadata: { contentType: file.type } });
+        const yr = Number(f.get("year"));
+        await addScreenshot(id, { r2_key: key, caption: String(f.get("caption") ?? ""), year: yr >= 1980 && yr <= 2030 ? yr : null, source_url: String(f.get("source_url") ?? "") }, uid);
+        await invalidate(Astro as never, [current.slug]);
+        flash = "أضيفت اللقطة.";
+      }
+    }
+  } else if (action === "shots") {
+    const ids = f.getAll("shot_id").map(Number);
+    await updateScreenshots(
+      id,
+      ids.map((sid) => ({
+        id: sid,
+        caption: String(f.get(`caption_${sid}`) ?? ""),
+        year: Number(f.get(`year_${sid}`)) || null,
+        remove: f.get(`remove_${sid}`) === "on",
+      }))
+    );
+    await invalidate(Astro as never, [current.slug]);
+    flash = "حدثت اللقطات.";
+  }
+}
+
+const e = await getEntry({ id }, { includeDraft: true });
+if (!e) return Astro.redirect("/admin");
+const [terms, subsections] = await Promise.all([getTerms(), getSubsections()]);
+const allShots = (await env.DB.prepare("SELECT id, r2_key, caption, year, source_url FROM screenshots WHERE entry_id = ? ORDER BY sort, year, id").bind(id).all<{ id: number; r2_key: string; caption: string; year: number | null; source_url: string }>()).results;
+const isDraft = e.state === "draft";
+const warn = scopeWarning(e);
+---
+<Base title={`تحرير: ${e.name_ar}`} crumbs={[{ href: "/admin", label: "لوحة المراجعة" }, { label: e.name_ar }]} noindex>
+  {flash && <div class="notice ok">{flash}</div>}
+  {errors.length > 0 && <div class="notice bad">{errors.map((x) => <div>{x}</div>)}</div>}
+  {warn && <div class="notice">{warn}</div>}
+  <div class="layout">
+    <div>
+      <section class="box">
+        <div class="box-head">
+          <span>{isDraft ? "مسودة" : "مدخل منشور"}: {e.name_ar}</span>
+          <small><a href={`/e/${e.slug}`}>معاينة</a></small>
+        </div>
+        <div class="box-body">
+          <EntryForm entry={e} terms={terms} subsections={subsections} isDraft={isDraft} />
+        </div>
+      </section>
+
+      <section class="box">
+        <div class="box-head soft"><span>لقطات الشاشة</span><small>{num(allShots.length)}</small></div>
+        <div class="box-body">
+          {allShots.length > 0 && (
+            <form class="edit" method="post">
+              <input type="hidden" name="action" value="shots" />
+              <div class="shots">
+                {allShots.map((s) => (
+                  <div class="shot">
+                    <input type="hidden" name="shot_id" value={s.id} />
+                    <a href={fileUrl(s.r2_key)} target="_blank"><img src={fileUrl(s.r2_key)} alt="" loading="lazy" /></a>
+                    <div style="padding:4px 6px">
+                      <input type="text" name={`caption_${s.id}`} value={s.caption} placeholder="وصف" />
+                      <input type="number" name={`year_${s.id}`} value={s.year ?? ""} placeholder="السنة" />
+                      <label><input type="checkbox" name={`remove_${s.id}`} /> حذف</label>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <button class="btn" type="submit">حفظ اللقطات</button>
+            </form>
+          )}
+          <form class="edit" method="post" enctype="multipart/form-data" id="upload-form" style="margin-top:10px">
+            <input type="hidden" name="action" value="upload" />
+            <div class="row">
+              <div><label>صورة (تحول إلى WebP تلقائيا)</label><input type="file" name="file" accept="image/*" required /></div>
+              <div><label>الوصف</label><input type="text" name="caption" /></div>
+              <div><label>السنة</label><input type="number" name="year" min="1980" max="2030" /></div>
+              <div><label>رابط المصدر</label><input type="url" name="source_url" dir="ltr" /></div>
+            </div>
+            <p><button class="btn" type="submit">رفع اللقطة</button></p>
+          </form>
+        </div>
+      </section>
+    </div>
+
+    <aside>
+      {isDraft && (
+        <section class="box">
+          <div class="box-head"><span>قرار المراجعة</span></div>
+          <div class="box-body">
+            <form method="post"><input type="hidden" name="action" value="publish" /><button class="btn primary" type="submit">نشر كما هو</button></form>
+            <form method="post" class="edit" style="margin-top:10px">
+              <input type="hidden" name="action" value="reject" />
+              <label>سبب الرفض</label>
+              <input type="text" name="note" placeholder="خارج النطاق، مكرر..." />
+              <p><button class="btn danger" type="submit" onclick="return confirm('رفض المسودة وحذفها نهائيا؟')">رفض وحذف</button></p>
+            </form>
+          </div>
+        </section>
+      )}
+      <section class="box">
+        <div class="box-head soft"><span>حذف بيانات شخصية</span></div>
+        <form method="post" class="box-body edit">
+          <input type="hidden" name="action" value="redact" />
+          <p class="t-desc" style="margin-top:0">يحذف النص من المدخل والذكريات والمصادر ومن كل النسخ السابقة.</p>
+          <label>النص المراد حذفه</label>
+          <input type="text" name="needle" placeholder="بريد إلكتروني، رقم هاتف..." />
+          <label>السبب</label>
+          <input type="text" name="note" value="حذف بيانات شخصية" />
+          <p><button class="btn" type="submit">احذف النص</button></p>
+        </form>
+      </section>
+      {!isDraft && (
+        <section class="box">
+          <div class="box-head soft"><span>حذف المدخل</span></div>
+          <form method="post" class="box-body edit">
+            <input type="hidden" name="action" value="remove" />
+            <p class="t-desc" style="margin-top:0">حذف حقيقي: يزال المحتوى واللقطات وكل النسخ السابقة. يبقى سبب الحذف فقط.</p>
+            <label>سبب الحذف</label>
+            <input type="text" name="note" required />
+            <p><button class="btn danger" type="submit" onclick="return confirm('حذف المدخل نهائيا؟')">حذف نهائي</button></p>
+          </form>
+        </section>
+      )}
+      <section class="box">
+        <div class="box-head soft"><span>معلومات</span></div>
+        <div class="box-body stats">
+          المصدر: {e.origin === "seeded" ? "أداة الجمع" : e.origin === "public" ? "زائر" : "الفريق"}<br />
+          المراجعة رقم: {num(e.rev)}<br />
+          أنشئ: {num(e.created_at.slice(0, 10))}
+        </div>
+      </section>
+    </aside>
+  </div>
+  <script>
+    const form = document.getElementById("upload-form") as HTMLFormElement | null;
+    form?.addEventListener("submit", async (ev) => {
+      const input = form.querySelector<HTMLInputElement>('input[type=file]');
+      const file = input?.files?.[0];
+      if (!input || !file || file.type === "image/webp" || file.type === "image/gif") return;
+      ev.preventDefault();
+      const bmp = await createImageBitmap(file);
+      const scale = Math.min(1, 1600 / bmp.width);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(bmp.width * scale);
+      canvas.height = Math.round(bmp.height * scale);
+      canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+      const blob: Blob | null = await new Promise((r) => canvas.toBlob(r, "image/webp", 0.82));
+      if (blob) {
+        const dt = new DataTransfer();
+        dt.items.add(new File([blob], file.name.replace(/\.\w+$/, "") + ".webp", { type: "image/webp" }));
+        input.files = dt.files;
+      }
+      form.submit();
+    });
+  </script>
+</Base>

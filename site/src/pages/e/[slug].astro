@@ -1,0 +1,124 @@
+---
+import Base from "../../layouts/Base.astro";
+import { getEntry } from "../../lib/db";
+import { canReview } from "../../lib/auth";
+import { years, num, STATUS_AR, RELATION_AR, LANG_NAMES, fileUrl, relTime } from "../../lib/format";
+import { renderMarkdown } from "../../lib/markdown";
+import { cachePage, entryTag } from "../../lib/cache";
+
+const reviewer = canReview(Astro.locals.user);
+const e = await getEntry({ slug: Astro.params.slug! }, { includeDraft: reviewer });
+if (!e) return new Response(null, { status: 404 });
+cachePage(Astro, [entryTag(e.slug)]);
+
+const by = (k: string) => e.terms.filter((t) => t.kind === k);
+const fields = by("field");
+const countries = by("country");
+const platforms = by("platform");
+const crumbs = e.subsection
+  ? [{ label: e.subsection.section_name }, { href: `/s/${e.subsection.slug}`, label: e.subsection.name_ar }, { label: e.name_ar }]
+  : [{ label: e.name_ar }];
+const archiveLabel = (a: { label: string; captured_at: string }) =>
+  a.label === "first" ? `أول لقطة (${num(a.captured_at.slice(0, 4))})` : a.label === "last" ? `آخر لقطة (${num(a.captured_at.slice(0, 4))})` : `لقطة ${num(a.captured_at.slice(0, 4))}`;
+const domains = e.urls.map((u) => u.domain);
+const allSnaps = domains[0] ? `https://web.archive.org/web/*/${domains[0]}*` : null;
+---
+<Base title={e.name_ar} description={e.summary || undefined} crumbs={crumbs} noindex={e.state !== "published"}>
+  {e.state !== "published" && (
+    <div class="notice">هذه مسودة لم تنشر بعد. <a href={`/admin/e/${e.id}`}>راجعها وانشرها</a></div>
+  )}
+  <article class="box">
+    <div class="box-head"><span>{e.name_ar}{e.name_latin && <span dir="ltr"> ({e.name_latin})</span>}</span><small>المدخل الأصلي</small></div>
+    <div class="post">
+      <div class="who">
+        <b>أطلال</b>
+        <span class="rank">فريق الأطلال</span><br />
+        {e.published_at ? <>نشر {relTime(e.published_at)}</> : <>مسودة</>}<br />
+        آخر تحديث: {num(e.updated_at.slice(0, 10))}<br />
+        المراجعة رقم {num(e.rev)}
+        {reviewer && <><br /><a href={`/admin/e/${e.id}`}>تعديل</a></>}
+      </div>
+      <div class="body">
+        <h1 class="entry-title">{e.name_ar}</h1>
+        {e.name_latin && <div class="entry-latin">{e.name_latin}</div>}
+        <dl class="facts">
+          {e.type && <><dt>النوع</dt><dd><a href={`/browse/type/${e.type.slug}`}>{e.type.name_ar}</a></dd></>}
+          {fields.length > 0 && <><dt>المجال</dt><dd>{fields.map((t) => <a href={`/browse/field/${t.slug}`}>{t.name_ar}</a>)}</dd></>}
+          {countries.length > 0 && <><dt>البلد</dt><dd>{countries.map((t) => <a href={`/browse/country/${t.slug}`}>{t.name_ar}</a>)}</dd></>}
+          <dt>سنوات النشاط</dt><dd>{years(e)}</dd>
+          {platforms.length > 0 && <><dt>المنصة</dt><dd>{platforms.map((t) => <a href={`/browse/platform/${t.slug}`}>{t.name_ar}</a>)}</dd></>}
+          <dt>الحالة</dt><dd>{STATUS_AR[e.status]}</dd>
+          {e.urls.length > 0 && <><dt>العنوان الأصلي</dt><dd class="ltr" style="text-align:right">{e.urls.map((u) => <span dir="ltr">{u.url} </span>)}</dd></>}
+          {(e.archive.length > 0 || allSnaps) && (
+            <><dt>الأرشيف</dt><dd>
+              {e.archive.filter((a) => a.label !== "year").map((a) => <a href={a.url} rel="nofollow noopener" target="_blank">{archiveLabel(a)}</a>)}
+              {allSnaps && <a href={allSnaps} rel="nofollow noopener" target="_blank">كل اللقطات</a>}
+            </dd></>
+          )}
+        </dl>
+        {e.summary && <p class="summary">{e.summary}</p>}
+        {e.story_md && <div class="story" set:html={renderMarkdown(e.story_md)} />}
+
+        {e.screenshots.length > 0 && (
+          <div class="shots">
+            {e.screenshots.map((s) => (
+              <figure class="shot" style="margin:0">
+                <a href={fileUrl(s.r2_key)} target="_blank"><img src={fileUrl(s.r2_key)} alt={s.caption || `لقطة من ${e.name_ar}`} loading="lazy" /></a>
+                <figcaption>
+                  {s.caption || (s.year ? `لقطة ${num(s.year)}` : "لقطة شاشة")}
+                  {s.source_url && <> · <a href={s.source_url} rel="nofollow noopener" target="_blank">المصدر</a></>}
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        )}
+
+        {e.archive.filter((a) => a.label === "year").length > 0 && (
+          <div class="t-desc" style="margin-top:6px">لقطات حسب السنة:
+            {e.archive.filter((a) => a.label === "year").map((a) => <> <a href={a.url} rel="nofollow noopener" target="_blank">{num(a.captured_at.slice(0, 4))}</a></>)}
+          </div>
+        )}
+
+        {e.relations.length > 0 && (
+          <div style="margin-top:12px">
+            {e.relations.map((r) => (
+              <div>{RELATION_AR[r.kind]?.[r.direction === "out" ? 0 : 1] ?? "مرتبط بـ"}: <a href={`/e/${r.slug}`}>{r.name_ar}</a></div>
+            ))}
+          </div>
+        )}
+
+        {e.sources.length > 0 && (
+          <div style="margin-top:12px;font-size:12px">
+            <b>المصادر:</b>
+            <ol style="margin:4px 0;padding-right:20px">
+              {e.sources.map((s) => <li>{s.url ? <a href={s.url} rel="nofollow noopener" target="_blank">{s.text || s.url}</a> : s.text}</li>)}
+            </ol>
+          </div>
+        )}
+
+        <div class="langs">
+          اللغات:
+          {e.languages.length === 0 && <span>العربية (الأصل)</span>}
+          {e.languages.map((l) => (
+            <span class={l.stale ? "stale" : ""}>{LANG_NAMES[l.lang] ?? l.lang}{l.lang === "ar" ? " (الأصل)" : ""}{l.stale ? " (بحاجة لتحديث)" : ""}</span>
+          ))}
+          <span class="t-desc">· الترجمة متاحة قريبا</span>
+        </div>
+      </div>
+    </div>
+  </article>
+
+  <section class="box">
+    <div class="box-head soft"><span>ذكريات</span><small>{num(e.memories.length)} ذكرى</small></div>
+    {e.memories.length === 0 ? (
+      <div class="empty">لا توجد ذكريات بعد. هل كنت هناك؟ ستتمكن قريبا من إضافة ذكراك.</div>
+    ) : (
+      e.memories.map((m) => (
+        <div class="post" style="border-bottom:1px solid var(--line-soft)">
+          <div class="who"><b>{m.author_name || "زائر"}</b></div>
+          <div class="body"><div class="when">{relTime(m.created_at)}</div>{m.body}</div>
+        </div>
+      ))
+    )}
+  </section>
+</Base>

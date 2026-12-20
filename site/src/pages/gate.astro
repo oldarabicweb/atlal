@@ -1,0 +1,39 @@
+---
+import "../styles/site.css";
+import { passGate } from "../lib/auth";
+
+let failed = false;
+const next = Astro.url.searchParams.get("next") || "/";
+const safeNext = next.startsWith("/") && !next.startsWith("//") ? next : "/";
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  if (await passGate(Astro.cookies, String(form.get("password") ?? ""), Astro.url.protocol === "https:")) {
+    return Astro.redirect(safeNext);
+  }
+  failed = true;
+}
+---
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>أطلال</title>
+  </head>
+  <body>
+    <header class="site-head"><div class="wrap"><span class="logo"><b>أطلال</b><small>ذاكرة الويب العربي القديم</small></span></div></header>
+    <div class="wrap" style="max-width:420px;padding-top:40px">
+      <section class="box">
+        <div class="box-head"><span>الموقع قيد الإنشاء</span></div>
+        <form class="box-body edit" method="post">
+          <p>أطلال ما زال خاصا أثناء جمع المحتوى الأول. أدخل كلمة المرور للمتابعة.</p>
+          {failed && <div class="notice bad">كلمة المرور غير صحيحة.</div>}
+          <label for="pw">كلمة المرور</label>
+          <input id="pw" type="password" name="password" autocomplete="current-password" required />
+          <p><button class="btn primary" type="submit">دخول</button></p>
+        </form>
+      </section>
+    </div>
+  </body>
+</html>

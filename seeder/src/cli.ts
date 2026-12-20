@@ -1,0 +1,289 @@
+#!/usr/bin/env node
+import { parseArgs } from "node:util";
+import { readFile, writeFile, mkdir, appendFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { domainOf, SCOPE_END_YEAR } from "@atlal/shared";
+import { Fetcher, pickSnapshots } from "./wayback.ts";
+import { decodeHtml, extract, cleanTitle, hasArabic, guessPlacement } from "./extract.ts";
+import { openBrowser, capture } from "./shots.ts";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const OUT = join(ROOT, "out");
+const STATE = join(OUT, "state.json");
+const CANDIDATES = join(OUT, "candidates.tsv");
+
+type Line = {
+  domain: string;
+  subsection?: string;
+  type?: string;
+  fields?: string[];
+  countries?: string[];
+  name_ar?: string;
+  name_latin?: string;
+};
+
+type State = Record<string, { at: string; result: string; id?: number; slug?: string; first?: number; last?: number }>;
+
+const HELP = `أطلال seeder
+
+Usage:
+  pnpm seed run <list.txt> [options]     seed every domain in the list
+  pnpm seed candidates [--min N]         show domains discovered through links
+  pnpm seed export-candidates <out.txt>  write candidates to a list file
+
+List format, one per line (only the domain is required):
+  domain | subsection | type | fields,... | countries,... | الاسم العربي | Latin name
+Lines starting with # are ignored.
+
+Options:
+  --api <url>        site URL (default http://localhost:4321 or ATLAL_API)
+  --token <token>    admin token (default ATLAL_TOKEN or ../site/.dev.vars)
+  --max-snapshots N  archive links per entry (default 10)
+  --shots N          screenshots per entry (default 3, 0 to skip)
+  --redo             process domains already in the state file again
+  --dry-run          look up and print, but create nothing
+`;
+
+function parseLine(raw: string): Line | null {
+  const line = raw.trim();
+  if (!line || line.startsWith("#")) return null;
+  const [domain, subsection, type, fields, countries, name_ar, name_latin] = line.split("|").map((s) => s.trim());
+  const list = (s?: string) => (s ? s.split(",").map((x) => x.trim()).filter(Boolean) : undefined);
+  return {
+    domain: domainOf(domain),
+    subsection: subsection || undefined,
+    type: type || undefined,
+    fields: list(fields),
+    countries: list(countries),
+    name_ar: name_ar || undefined,
+    name_latin: name_latin || undefined,
+  };
+}
+
+async function loadState(): Promise<State> {
+  try {
+    return JSON.parse(await readFile(STATE, "utf8"));
+  } catch {
+    return {};
+  }
+}
+
+async function saveState(s: State) {
+  await mkdir(OUT, { recursive: true });
+  await writeFile(STATE, JSON.stringify(s, null, 2));
+}
+
+async function readToken(explicit?: string): Promise<string> {
+  if (explicit) return explicit;
+  if (process.env.ATLAL_TOKEN) return process.env.ATLAL_TOKEN;
+  const vars = join(ROOT, "..", "site", ".dev.vars");
+  if (existsSync(vars)) {
+    const m = (await readFile(vars, "utf8")).match(/^ADMIN_TOKEN=(.+)$/m);
+    if (m) return m[1].trim();
+  }
+  throw new Error("No admin token. Pass --token or set ATLAL_TOKEN.");
+}
+
+async function api(base: string, token: string, path: string, init: RequestInit) {
+  const res = await fetch(`${base}${path}`, { ...init, headers: { ...(init.headers ?? {}), authorization: `Bearer ${token}` } });
+  const text = await res.text();
+  let body: unknown = text;
+  try {
+    body = JSON.parse(text);
+  } catch {}
+  return { status: res.status, body: body as Record<string, unknown> };
+}
+
+async function recordCandidates(from: string, domains: string[], known: Set<string>) {
+  const fresh = domains.filter((d) => !known.has(d));
+  if (fresh.length === 0) return;
+  await mkdir(OUT, { recursive: true });
+  await appendFile(CANDIDATES, fresh.map((d) => `${d}\t${from}\n`).join(""));
+}
+
+async function run(listPath: string, opts: { api: string; token: string; maxSnapshots: number; shots: number; redo: boolean; dryRun: boolean }) {
+  const lines = (await readFile(listPath, "utf8")).split(/\r?\n/).map(parseLine).filter((l): l is Line => !!l);
+  const state = await loadState();
+  const fetcher = new Fetcher(join(ROOT, ".cache"));
+  const known = new Set([...Object.keys(state), ...lines.map((l) => l.domain)]);
+  let browser: Awaited<ReturnType<typeof openBrowser>> | null = null;
+  const summary: Record<string, number> = {};
+  const bump = (k: string) => (summary[k] = (summary[k] ?? 0) + 1);
+
+  try {
+    for (const [i, line] of lines.entries()) {
+      const tag = `[${i + 1}/${lines.length}] ${line.domain}`;
+      if (state[line.domain] && !opts.redo) {
+        console.log(`${tag}: already done (${state[line.domain].result})`);
+        bump("skipped");
+        continue;
+      }
+      try {
+        if (!opts.dryRun) {
+          const ex = await api(opts.api, opts.token, `/api/seed/exists?domain=${encodeURIComponent(line.domain)}`, {});
+          if (ex.status === 401) throw new Error("token rejected by the site");
+          if (ex.body.exists) {
+            console.log(`${tag}: already in the archive (${ex.body.slug})`);
+            state[line.domain] = { at: new Date().toISOString(), result: "exists", id: ex.body.id as number, slug: ex.body.slug as string };
+            bump("exists");
+            continue;
+          }
+        }
+
+        const caps = await fetcher.captures(line.domain);
+        if (caps.length === 0) {
+          console.log(`${tag}: no captures in the Wayback Machine`);
+          state[line.domain] = { at: new Date().toISOString(), result: "no-captures" };
+          bump("no captures");
+          continue;
+        }
+        const first = caps[0].year;
+        const last = caps[caps.length - 1].year;
+        if (first >= SCOPE_END_YEAR) {
+          console.log(`${tag}: first captured ${first}, out of scope`);
+          state[line.domain] = { at: new Date().toISOString(), result: "out-of-scope", first, last };
+          bump("out of scope");
+          continue;
+        }
+
+        const snaps = pickSnapshots(caps, opts.maxSnapshots);
+        const rep = snaps[Math.min(snaps.length - 1, Math.floor(snaps.length / 3))];
+        const raw = await fetcher.get(rep.raw);
+        const decoded = raw.status === 200 ? decodeHtml(raw.body, raw.contentType) : { html: "", charset: "unknown" };
+        if (raw.status !== 200) console.warn(`  snapshot returned ${raw.status}, continuing without page details`);
+        const info = extract(decoded.html, line.domain, decoded.charset);
+        const charset = decoded.charset;
+        const title = cleanTitle(info.title);
+        const guess = guessPlacement(info.platforms);
+        const name_ar = line.name_ar ?? (hasArabic(title) ? title : "");
+        const payload = {
+          name_ar: name_ar || line.name_latin || title || line.domain,
+          name_latin: line.name_latin ?? (!hasArabic(title) && title ? title : ""),
+          urls: [`http://${line.domain}`],
+          start_year: first,
+          end_year: last,
+          status: "archived",
+          subsection: line.subsection ?? guess?.subsection,
+          type: line.type ?? guess?.type,
+          fields: line.fields,
+          countries: line.countries,
+          platforms: info.platforms,
+          summary: info.description.slice(0, 400),
+          archive: snaps.map(({ url, captured_at, label }) => ({ url, captured_at, label })),
+          sources: [{ text: "Wayback Machine", url: `https://web.archive.org/web/*/${line.domain}` }],
+          needs_arabic: !name_ar,
+        };
+        console.log(
+          `${tag}: ${first} to ${last}, ${caps.length} years captured, ${charset}, title "${title || "?"}", platforms [${info.platforms.join(", ")}], ${info.outbound.length} outbound links`
+        );
+        await recordCandidates(line.domain, info.outbound, known);
+        info.outbound.forEach((d) => known.add(d));
+
+        if (opts.dryRun) {
+          bump("dry run");
+          continue;
+        }
+        const created = await api(opts.api, opts.token, "/api/seed/entry", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (created.status !== 200 || !created.body.id) throw new Error(`site refused the entry: ${created.status} ${JSON.stringify(created.body)}`);
+        const id = created.body.id as number;
+
+        if (opts.shots > 0) {
+          browser ??= await openBrowser();
+          const shotSnaps = snaps.length <= opts.shots ? snaps : [snaps[0], ...pickEvenly(snaps.slice(1, -1), opts.shots - 2), snaps[snaps.length - 1]].slice(0, opts.shots);
+          for (const s of shotSnaps) {
+            const shot = await capture(browser, s.frame);
+            if (!shot) continue;
+            const q = new URLSearchParams({ entry: String(id), year: s.captured_at.slice(0, 4), source: s.url, w: String(shot.width), h: String(shot.height) });
+            const up = await api(opts.api, opts.token, `/api/seed/screenshot?${q}`, { method: "POST", headers: { "content-type": "image/webp" }, body: new Uint8Array(shot.webp) });
+            if (up.status !== 200) console.warn(`  screenshot upload failed: ${up.status}`);
+          }
+        }
+        state[line.domain] = { at: new Date().toISOString(), result: "created", id, slug: created.body.slug as string, first, last };
+        bump("created");
+        console.log(`  draft created: ${opts.api}/admin/e/${id}`);
+      } catch (err) {
+        console.error(`${tag}: failed: ${(err as Error).message}`);
+        bump("failed");
+      } finally {
+        await saveState(state);
+      }
+    }
+  } finally {
+    await browser?.close();
+  }
+  console.log("\nSummary:", Object.entries(summary).map(([k, v]) => `${k} ${v}`).join(", ") || "nothing to do");
+}
+
+function pickEvenly<T>(arr: T[], n: number): T[] {
+  if (n <= 0 || arr.length === 0) return [];
+  if (arr.length <= n) return arr;
+  return Array.from({ length: n }, (_, i) => arr[Math.floor(((i + 0.5) * arr.length) / n)]);
+}
+
+async function candidates(min: number) {
+  if (!existsSync(CANDIDATES)) {
+    console.log("No candidates yet. Run the seeder first.");
+    return [];
+  }
+  const state = await loadState();
+  const counts = new Map<string, Set<string>>();
+  for (const row of (await readFile(CANDIDATES, "utf8")).split("\n")) {
+    const [d, from] = row.split("\t");
+    if (!d || state[d]) continue;
+    if (!counts.has(d)) counts.set(d, new Set());
+    counts.get(d)!.add(from);
+  }
+  return [...counts.entries()].filter(([, s]) => s.size >= min).sort((a, b) => b[1].size - a[1].size || a[0].localeCompare(b[0]));
+}
+
+async function main() {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: {
+      api: { type: "string" },
+      token: { type: "string" },
+      "max-snapshots": { type: "string" },
+      shots: { type: "string" },
+      redo: { type: "boolean" },
+      "dry-run": { type: "boolean" },
+      min: { type: "string" },
+      help: { type: "boolean", short: "h" },
+    },
+  });
+  const [cmd, arg] = positionals;
+  if (values.help || !cmd) return console.log(HELP);
+  if (cmd === "run") {
+    if (!arg) return console.log(HELP);
+    const dryRun = !!values["dry-run"];
+    await run(arg, {
+      api: (values.api ?? process.env.ATLAL_API ?? "http://localhost:4321").replace(/\/$/, ""),
+      token: dryRun ? "" : await readToken(values.token),
+      maxSnapshots: Number(values["max-snapshots"] ?? 10),
+      shots: Number(values.shots ?? 3),
+      redo: !!values.redo,
+      dryRun,
+    });
+  } else if (cmd === "candidates") {
+    const rows = await candidates(Number(values.min ?? 1));
+    for (const [d, from] of rows) console.log(`${d}\t${from.size}\t${[...from].slice(0, 5).join(", ")}`);
+    console.log(`\n${rows.length} candidates`);
+  } else if (cmd === "export-candidates") {
+    if (!arg) return console.log(HELP);
+    const rows = await candidates(Number(values.min ?? 1));
+    await writeFile(arg, rows.map(([d, from]) => `# linked from ${[...from].slice(0, 3).join(", ")}\n${d}`).join("\n") + "\n");
+    console.log(`Wrote ${rows.length} candidates to ${arg}`);
+  } else {
+    console.log(HELP);
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

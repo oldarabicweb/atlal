@@ -1,0 +1,31 @@
+---
+import Base from "../../layouts/Base.astro";
+import { getTermsWithCounts } from "../../lib/db";
+import { num } from "../../lib/format";
+import { cachePage } from "../../lib/cache";
+
+const kinds: [string, string][] = [
+  ["type", "حسب النوع"],
+  ["field", "حسب المجال"],
+  ["country", "حسب البلد"],
+  ["platform", "حسب المنصة"],
+];
+const lists = await Promise.all(kinds.map(([k]) => getTermsWithCounts(k)));
+cachePage(Astro, []);
+---
+<Base title="التصنيفات" active="browse" crumbs={[{ label: "التصنيفات" }]}>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px">
+    {kinds.map(([k, label], i) => (
+      <section class="box" style="margin:0">
+        <div class="box-head"><span>{label}</span></div>
+        <div class="box-body">
+          <ul class="side-list">
+            {lists[i].map((t) => (
+              <li><a href={`/browse/${k}/${t.slug}`}>{t.name_ar}</a><span class="n">{num(t.count)}</span></li>
+            ))}
+          </ul>
+        </div>
+      </section>
+    ))}
+  </div>
+</Base>

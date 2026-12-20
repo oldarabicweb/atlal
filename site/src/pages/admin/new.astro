@@ -1,0 +1,35 @@
+---
+import Base from "../../layouts/Base.astro";
+import EntryForm from "../../components/EntryForm.astro";
+import { getTerms, getSubsections, saveEntry, createSubmission, publishEntry } from "../../lib/db";
+import { parseEntryForm, validateEntry } from "../../lib/forms";
+import { invalidate } from "../../lib/cache";
+
+let errors: string[] = [];
+if (Astro.request.method === "POST") {
+  const f = await Astro.request.formData();
+  const input = parseEntryForm(f);
+  errors = validateEntry(input);
+  if (errors.length === 0) {
+    const uid = Astro.locals.user!.id;
+    const { id, slug } = await saveEntry(input, { userId: uid, origin: "admin" });
+    if (f.get("then") === "publish") {
+      await publishEntry(id, uid);
+      await invalidate(Astro as never, [slug]);
+      return Astro.redirect(`/e/${slug}`);
+    }
+    await createSubmission("entry", id, "admin", {}, uid);
+    return Astro.redirect(`/admin/e/${id}?saved=1`);
+  }
+}
+const [terms, subsections] = await Promise.all([getTerms(), getSubsections()]);
+---
+<Base title="مدخل جديد" crumbs={[{ href: "/admin", label: "لوحة المراجعة" }, { label: "مدخل جديد" }]} noindex>
+  <section class="box">
+    <div class="box-head"><span>مدخل جديد</span></div>
+    <div class="box-body">
+      {errors.length > 0 && <div class="notice bad">{errors.map((x) => <div>{x}</div>)}</div>}
+      <EntryForm entry={null} terms={terms} subsections={subsections} isDraft={true} />
+    </div>
+  </section>
+</Base>

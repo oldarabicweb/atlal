@@ -1,0 +1,28 @@
+---
+import Base from "../../layouts/Base.astro";
+import EntryTable from "../../components/EntryTable.astro";
+import Filters from "../../components/Filters.astro";
+import Pager from "../../components/Pager.astro";
+import { getSubsection, listEntries, getTerms } from "../../lib/db";
+import { readFilters, PER_PAGE } from "../../lib/query";
+import { num } from "../../lib/format";
+import { cachePage } from "../../lib/cache";
+
+const sub = await getSubsection(Astro.params.slug!);
+if (!sub) return new Response(null, { status: 404 });
+const { filters, values, page } = readFilters(Astro.url);
+const [list, terms] = await Promise.all([listEntries({ ...filters, subsection: sub.id }), getTerms()]);
+cachePage(Astro, []);
+---
+<Base title={sub.name_ar} description={sub.description_ar} crumbs={[{ label: sub.section_name }, { label: sub.name_ar }]}>
+  <section class="box">
+    <div class="box-head">
+      <span><span class="icon" style={`background:${sub.color};width:20px;height:20px;font-size:11px;margin-left:6px`}>{sub.icon}</span>{sub.name_ar}</span>
+      <small>{num(list.total)} مدخل</small>
+    </div>
+    <div class="box-body t-desc" style="font-size:12px">{sub.description_ar}</div>
+    <Filters terms={terms} values={values} />
+    <EntryTable items={list.items} emptyText={Object.keys(values).length ? "لا توجد نتائج تطابق التصفية." : undefined} />
+    <Pager total={list.total} page={page} per={PER_PAGE} />
+  </section>
+</Base>

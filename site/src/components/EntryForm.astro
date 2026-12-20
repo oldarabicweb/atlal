@@ -1,0 +1,95 @@
+---
+import type { EntryFull, Term } from "../lib/db";
+import { STATUS_AR, RELATION_AR } from "../lib/format";
+import { formDefaults } from "../lib/forms";
+
+interface Props {
+  entry: EntryFull | null;
+  terms: Term[];
+  subsections: { id: number; slug: string; name_ar: string; section_name: string }[];
+  isDraft: boolean;
+}
+const { entry: e, terms, subsections, isDraft } = Astro.props;
+const d = formDefaults(e);
+const selected = new Set(e?.terms.map((t) => t.id) ?? []);
+const groups: [string, string][] = [
+  ["field", "المجالات"],
+  ["country", "البلدان"],
+  ["platform", "المنصات"],
+];
+const sections = [...new Set(subsections.map((s) => s.section_name))];
+---
+<form class="edit" method="post">
+  <input type="hidden" name="action" value="save" />
+  <div class="row">
+    <div><label>الاسم العربي *</label><input type="text" name="name_ar" value={e?.name_ar ?? ""} required /></div>
+    <div><label>الاسم اللاتيني الأصلي (إن وجد)</label><input type="text" name="name_latin" value={e?.name_latin ?? ""} dir="ltr" /></div>
+    <div><label>المعرف في الرابط (slug)</label><input type="text" name="slug" value={e?.slug ?? ""} dir="ltr" placeholder="يولد تلقائيا" /></div>
+  </div>
+  <div class="row">
+    <div>
+      <label>القسم</label>
+      <select name="subsection_id">
+        <option value="">اختر...</option>
+        {sections.map((sec) => (
+          <optgroup label={sec}>
+            {subsections.filter((s) => s.section_name === sec).map((s) => <option value={s.id} selected={e?.subsection_id === s.id}>{s.name_ar}</option>)}
+          </optgroup>
+        ))}
+      </select>
+    </div>
+    <div>
+      <label>النوع</label>
+      <select name="type_id">
+        <option value="">اختر...</option>
+        {terms.filter((t) => t.kind === "type").map((t) => <option value={t.id} selected={e?.type_id === t.id}>{t.name_ar}</option>)}
+      </select>
+    </div>
+    <div>
+      <label>الحالة</label>
+      <select name="status">
+        {Object.entries(STATUS_AR).map(([k, v]) => <option value={k} selected={(e?.status ?? "unknown") === k}>{v}</option>)}
+      </select>
+    </div>
+  </div>
+  <fieldset>
+    <legend>سنوات النشاط</legend>
+    <div class="row">
+      <div><label>سنة البداية</label><input type="number" name="start_year" min="1980" max="2030" value={e?.start_year ?? ""} /></div>
+      <div><label style="margin-top:28px"><input type="checkbox" name="start_approx" checked={!!e?.start_approx} /> تقريبية</label></div>
+      <div><label>سنة النهاية</label><input type="number" name="end_year" min="1980" max="2030" value={e?.end_year ?? ""} /></div>
+      <div><label style="margin-top:28px"><input type="checkbox" name="end_approx" checked={!!e?.end_approx} /> تقريبية</label></div>
+      <div><label style="margin-top:28px"><input type="checkbox" name="still_active" checked={!!e?.still_active} /> ما زال نشطا</label></div>
+    </div>
+  </fieldset>
+  {groups.map(([k, label]) => (
+    <fieldset>
+      <legend>{label}</legend>
+      <div class="checks">
+        {terms.filter((t) => t.kind === k).map((t) => (
+          <label><input type="checkbox" name="term_ids" value={t.id} checked={selected.has(t.id)} /> {t.name_ar}</label>
+        ))}
+      </div>
+    </fieldset>
+  ))}
+  <label>ملخص في سطر أو سطرين</label>
+  <textarea name="summary" style="min-height:60px">{e?.summary ?? ""}</textarea>
+  <label>القصة (Markdown)</label>
+  <textarea name="story_md" style="min-height:220px">{e?.story_md ?? ""}</textarea>
+  <div class="row">
+    <div><label>العناوين الأصلية (سطر لكل عنوان)</label><textarea class="code" name="urls">{d.urls}</textarea></div>
+    <div><label>روابط Wayback Machine (سطر لكل لقطة)</label><textarea class="code" name="archive">{d.archive}</textarea></div>
+  </div>
+  <div class="row">
+    <div><label>المصادر (نص | رابط)</label><textarea class="code" name="sources">{d.sources}</textarea></div>
+    <div>
+      <label>مدخلات مرتبطة (المعرف | العلاقة)</label>
+      <textarea class="code" name="relations">{d.relations}</textarea>
+      <div class="t-desc ltr">{Object.keys(RELATION_AR).join(", ")}</div>
+    </div>
+  </div>
+  <div class="btn-row" style="margin-top:12px">
+    <button class="btn" type="submit" name="then" value="stay">{isDraft ? "حفظ المسودة" : "حفظ التعديلات"}</button>
+    {isDraft && <button class="btn primary" type="submit" name="then" value="publish">حفظ ونشر</button>}
+  </div>
+</form>

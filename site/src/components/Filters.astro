@@ -1,0 +1,49 @@
+---
+import type { Term } from "../lib/db";
+import { STATUS_AR } from "../lib/format";
+
+interface Props {
+  terms: Term[];
+  values: Record<string, string>;
+  hide?: string[];
+  keepQ?: boolean;
+}
+const { terms, values, hide = [], keepQ = false } = Astro.props;
+const groups: [string, string][] = [
+  ["type", "النوع"],
+  ["field", "المجال"],
+  ["country", "البلد"],
+  ["platform", "المنصة"],
+];
+---
+<form class="filters" method="get">
+  {keepQ && <input type="hidden" name="q" value={values.q ?? ""} />}
+  {groups.filter(([k]) => !hide.includes(k)).map(([k, label]) => (
+    <label>
+      {label}
+      <select name={k}>
+        <option value="">الكل</option>
+        {terms.filter((t) => t.kind === k).map((t) => <option value={t.slug} selected={values[k] === t.slug}>{t.name_ar}</option>)}
+      </select>
+    </label>
+  ))}
+  <label>
+    الحالة
+    <select name="status">
+      <option value="">الكل</option>
+      {Object.entries(STATUS_AR).map(([k, v]) => <option value={k} selected={values.status === k}>{v}</option>)}
+    </select>
+  </label>
+  <label>من سنة<input type="number" name="from" min="1980" max="2030" value={values.from ?? ""} /></label>
+  <label>إلى سنة<input type="number" name="to" min="1980" max="2030" value={values.to ?? ""} /></label>
+  <label>
+    الترتيب
+    <select name="sort">
+      <option value="name" selected={values.sort === "name" || !values.sort}>الاسم</option>
+      <option value="year" selected={values.sort === "year"}>سنة البداية</option>
+      <option value="recent" selected={values.sort === "recent"}>الأحدث إضافة</option>
+    </select>
+  </label>
+  <button class="btn" type="submit">تصفية</button>
+  <a class="btn" href={Astro.url.pathname + (keepQ && values.q ? `?q=${encodeURIComponent(values.q)}` : "")}>مسح</a>
+</form>

@@ -1,0 +1,29 @@
+---
+import Base from "../layouts/Base.astro";
+import EntryTable from "../components/EntryTable.astro";
+import Filters from "../components/Filters.astro";
+import Pager from "../components/Pager.astro";
+import { searchIds, listEntries, getTerms } from "../lib/db";
+import { readFilters, PER_PAGE } from "../lib/query";
+import { num } from "../lib/format";
+import { cachePage } from "../lib/cache";
+
+const { filters, values, page } = readFilters(Astro.url);
+const q = values.q?.trim() ?? "";
+const ids = q ? await searchIds(q) : undefined;
+const [list, terms] = await Promise.all([listEntries({ ...filters, ids }), getTerms()]);
+cachePage(Astro, []);
+---
+<Base title={q ? `بحث: ${q}` : "بحث متقدم"} active="search" crumbs={[{ label: "بحث" }]} noindex>
+  <section class="box">
+    <div class="box-head"><span>{q ? <>نتائج البحث عن «{q}»</> : "كل المدخلات"}</span><small>{num(list.total)} نتيجة</small></div>
+    <form class="filters" method="get" style="border-bottom:0">
+      <label style="flex:1">كلمات البحث<input type="search" name="q" value={q} style="max-width:none;width:100%" placeholder="اسم، نطاق، وصف... مثل: منتديات، مكتوب، تعريب" /></label>
+      <button class="btn" type="submit">ابحث</button>
+    </form>
+    <Filters terms={terms} values={values} keepQ />
+    <EntryTable items={list.items} emptyText="لا توجد نتائج. جرب كلمة أقصر أو أزل بعض التصفيات." />
+    <Pager total={list.total} page={page} per={PER_PAGE} />
+  </section>
+  <p class="t-desc">البحث يتجاهل التشكيل والتطويل، ولا يفرق بين أ إ آ ا، ولا بين ة ه، ولا بين ى ي.</p>
+</Base>

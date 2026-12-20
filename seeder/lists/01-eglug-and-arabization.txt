@@ -1,0 +1,13 @@
+# First seed list: EGLUG and the Arabization world, then the big early Arabic portals.
+# domain | subsection | type | fields | countries | الاسم العربي | Latin name
+eglug.org | user-groups | community | foss,arabization | eg | جنو/لينكس مصر | EGLUG
+arabeyes.org | arabization | arabization-project | foss,arabization | pan-arab | عرب آيز | Arabeyes
+sakhr.com | software | software | tech,arabization | eg | صخر | Sakhr
+ajeeb.com | portals | portal | general,arabization | pan-arab | عجيب | Ajeeb
+maktoob.com | portals | portal | general | pan-arab | مكتوب | Maktoob
+ayna.com | search-engines | search-engine | general | pan-arab | أين | Ayna
+albawaba.com | portals | portal | news | pan-arab | البوابة | Al Bawaba
+araby.com | search-engines | search-engine | general | pan-arab | عربي | Araby
+islamonline.net | portals | portal | religion | pan-arab | إسلام أون لاين | IslamOnline
+hawaaworld.com | forums | forum | family | sa | عالم حواء | Hawaa World
+arabteam2000-forum.com | forums | forum | tech | pan-arab | الفريق العربي للبرمجة | Arab Team 2000
