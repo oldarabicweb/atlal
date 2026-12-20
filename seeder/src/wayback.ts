@@ -48,11 +48,19 @@ export function pickSnapshots(caps: Capture[], max: number): Snapshot[] {
   });
 }
 
+export class RateLimited extends Error {
+  url: string;
+  constructor(url: string) {
+    super(`the Wayback Machine is rate limiting this connection (${url.slice(0, 90)})`);
+    this.url = url;
+  }
+}
+
 export class Fetcher {
   private last = 0;
   private cacheDir: string;
   private delayMs: number;
-  constructor(cacheDir: string, delayMs = 4000) {
+  constructor(cacheDir: string, delayMs = 6000) {
     this.cacheDir = cacheDir;
     this.delayMs = delayMs;
   }
@@ -76,10 +84,12 @@ export class Fetcher {
       await this.wait();
       try {
         const res = await fetch(url, { headers: { "user-agent": UA }, redirect: "follow", signal: AbortSignal.timeout(60_000) });
+        if (res.status === 429 && attempt >= 4) throw new RateLimited(url);
         if ((res.status === 429 || res.status >= 500) && attempt < 5) {
           attempt++;
-          const backoff = 15000 * 2 ** attempt;
-          console.warn(`  ${res.status} from archive, waiting ${backoff / 1000}s`);
+          const retryAfter = Number(res.headers.get("retry-after")) || 0;
+          const backoff = Math.max(15000 * 2 ** attempt, retryAfter * 1000);
+          console.warn(`  ${res.status} from archive for ${url.slice(0, 110)}, waiting ${backoff / 1000}s`);
           await new Promise((r) => setTimeout(r, backoff));
           continue;
         }
@@ -92,7 +102,7 @@ export class Fetcher {
         }
         return { ...out, body };
       } catch (err) {
-        if (attempt >= 4) throw err;
+        if (err instanceof RateLimited || attempt >= 4) throw err;
         attempt++;
         const backoff = 5000 * 2 ** attempt;
         console.warn(`  network error (${(err as Error).message}), retrying in ${backoff / 1000}s`);

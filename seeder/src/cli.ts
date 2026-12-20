@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { domainOf, SCOPE_END_YEAR } from "@atlal/shared";
-import { Fetcher, pickSnapshots } from "./wayback.ts";
+import { Fetcher, RateLimited, pickSnapshots } from "./wayback.ts";
 import { decodeHtml, extract, cleanTitle, hasArabic, guessPlacement } from "./extract.ts";
 import { openBrowser, capture } from "./shots.ts";
 
@@ -24,12 +24,13 @@ type Line = {
   name_latin?: string;
 };
 
-type State = Record<string, { at: string; result: string; id?: number; slug?: string; first?: number; last?: number }>;
+type State = Record<string, { at: string; result: string; id?: number; slug?: string; first?: number; last?: number; pages?: boolean }>;
 
 const HELP = `أطلال seeder
 
 Usage:
   pnpm seed run <list.txt> [options]     seed every domain in the list
+  pnpm seed enrich [options]             add screenshots to drafts made with --no-pages
   pnpm seed candidates [--min N]         show domains discovered through links
   pnpm seed export-candidates <out.txt>  write candidates to a list file
 
@@ -42,6 +43,8 @@ Options:
   --token <token>    admin token (default ATLAL_TOKEN, or site/.prod.vars, or site/.dev.vars for localhost)
   --max-snapshots N  archive links per entry (default 10)
   --shots N          screenshots per entry (default 3, 0 to skip)
+  --no-pages         skip downloading archived pages and screenshots (use when the
+                     archive is rate limiting), then run enrich later
   --redo             process domains already in the state file again
   --dry-run          look up and print, but create nothing
 `;
@@ -104,7 +107,7 @@ async function recordCandidates(from: string, domains: string[], known: Set<stri
   await appendFile(CANDIDATES, fresh.map((d) => `${d}\t${from}\n`).join(""));
 }
 
-async function run(listPath: string, opts: { api: string; token: string; maxSnapshots: number; shots: number; redo: boolean; dryRun: boolean }) {
+async function run(listPath: string, opts: { api: string; token: string; maxSnapshots: number; shots: number; redo: boolean; dryRun: boolean; pages: boolean }) {
   const lines = (await readFile(listPath, "utf8")).split(/\r?\n/).map(parseLine).filter((l): l is Line => !!l);
   const state = await loadState();
   const fetcher = new Fetcher(join(ROOT, ".cache"));
@@ -149,11 +152,12 @@ async function run(listPath: string, opts: { api: string; token: string; maxSnap
           continue;
         }
 
+        const recent = last >= new Date().getFullYear() - 1;
         const snaps = pickSnapshots(caps, opts.maxSnapshots);
         const rep = snaps[Math.min(snaps.length - 1, Math.floor(snaps.length / 3))];
-        const raw = await fetcher.get(rep.raw);
-        const decoded = raw.status === 200 ? decodeHtml(raw.body, raw.contentType) : { html: "", charset: "unknown" };
-        if (raw.status !== 200) console.warn(`  snapshot returned ${raw.status}, continuing without page details`);
+        const raw = opts.pages ? await fetcher.get(rep.raw) : null;
+        const decoded = raw?.status === 200 ? decodeHtml(raw.body, raw.contentType) : { html: "", charset: "unknown" };
+        if (raw && raw.status !== 200) console.warn(`  snapshot returned ${raw.status}, continuing without page details`);
         const info = extract(decoded.html, line.domain, decoded.charset);
         const charset = decoded.charset;
         const title = cleanTitle(info.title);
@@ -164,8 +168,8 @@ async function run(listPath: string, opts: { api: string; token: string; maxSnap
           name_latin: line.name_latin ?? (!hasArabic(title) && title ? title : ""),
           urls: [`http://${line.domain}`],
           start_year: first,
-          end_year: last,
-          status: "archived",
+          end_year: recent ? null : last,
+          status: recent ? "unknown" : "archived",
           subsection: line.subsection ?? guess?.subsection,
           type: line.type ?? guess?.type,
           fields: line.fields,
@@ -177,7 +181,9 @@ async function run(listPath: string, opts: { api: string; token: string; maxSnap
           needs_arabic: !name_ar,
         };
         console.log(
-          `${tag}: ${first} to ${last}, ${caps.length} years captured, ${charset}, title "${title || "?"}", platforms [${info.platforms.join(", ")}], ${info.outbound.length} outbound links`
+          opts.pages
+            ? `${tag}: ${first} to ${last}, ${caps.length} years captured, ${charset}, title "${title || "?"}", platforms [${info.platforms.join(", ")}], ${info.outbound.length} outbound links`
+            : `${tag}: ${first} to ${last}, ${caps.length} years captured (page not downloaded)`
         );
         await recordCandidates(line.domain, info.outbound, known);
         info.outbound.forEach((d) => known.add(d));
@@ -194,21 +200,20 @@ async function run(listPath: string, opts: { api: string; token: string; maxSnap
         if (created.status !== 200 || !created.body.id) throw new Error(`site refused the entry: ${created.status} ${JSON.stringify(created.body)}`);
         const id = created.body.id as number;
 
-        if (opts.shots > 0) {
+        if (opts.pages && opts.shots > 0) {
           browser ??= await openBrowser();
-          const shotSnaps = snaps.length <= opts.shots ? snaps : [snaps[0], ...pickEvenly(snaps.slice(1, -1), opts.shots - 2), snaps[snaps.length - 1]].slice(0, opts.shots);
-          for (const s of shotSnaps) {
-            const shot = await capture(browser, s.frame);
-            if (!shot) continue;
-            const q = new URLSearchParams({ entry: String(id), year: s.captured_at.slice(0, 4), source: s.url, w: String(shot.width), h: String(shot.height) });
-            const up = await api(opts.api, opts.token, `/api/seed/screenshot?${q}`, { method: "POST", headers: { "content-type": "image/webp" }, body: new Uint8Array(shot.webp) });
-            if (up.status !== 200) console.warn(`  screenshot upload failed: ${up.status}`);
-          }
+          await uploadShots(browser, opts, id, snaps);
         }
-        state[line.domain] = { at: new Date().toISOString(), result: "created", id, slug: created.body.slug as string, first, last };
+        state[line.domain] = { at: new Date().toISOString(), result: "created", id, slug: created.body.slug as string, first, last, pages: opts.pages && opts.shots > 0 };
         bump("created");
         console.log(`  draft created: ${opts.api}/admin/e/${id}`);
       } catch (err) {
+        if (err instanceof RateLimited) {
+          console.error(`\n${tag}: stopped. ${err.message}.`);
+          console.error("Progress is saved. Run the same command again later and it continues from this site.");
+          bump("stopped by rate limit");
+          break;
+        }
         console.error(`${tag}: failed: ${(err as Error).message}`);
         bump("failed");
       } finally {
@@ -219,6 +224,64 @@ async function run(listPath: string, opts: { api: string; token: string; maxSnap
     await browser?.close();
   }
   console.log("\nSummary:", Object.entries(summary).map(([k, v]) => `${k} ${v}`).join(", ") || "nothing to do");
+}
+
+async function uploadShots(
+  browser: Awaited<ReturnType<typeof openBrowser>>,
+  opts: { api: string; token: string; shots: number },
+  id: number,
+  snaps: ReturnType<typeof pickSnapshots>
+) {
+  const shotSnaps = snaps.length <= opts.shots ? snaps : [snaps[0], ...pickEvenly(snaps.slice(1, -1), opts.shots - 2), snaps[snaps.length - 1]].slice(0, opts.shots);
+  let n = 0;
+  for (const s of shotSnaps) {
+    const shot = await capture(browser, s.frame);
+    if (!shot) continue;
+    const q = new URLSearchParams({ entry: String(id), year: s.captured_at.slice(0, 4), source: s.url, w: String(shot.width), h: String(shot.height) });
+    const up = await api(opts.api, opts.token, `/api/seed/screenshot?${q}`, { method: "POST", headers: { "content-type": "image/webp" }, body: new Uint8Array(shot.webp) });
+    if (up.status === 200) n++;
+    else console.warn(`  screenshot upload failed: ${up.status}`);
+  }
+  return n;
+}
+
+async function enrich(opts: { api: string; token: string; maxSnapshots: number; shots: number }) {
+  const state = await loadState();
+  const todo = Object.entries(state).filter(([, v]) => v.result === "created" && v.pages === false && v.id);
+  if (todo.length === 0) return console.log("Nothing to enrich.");
+  const fetcher = new Fetcher(join(ROOT, ".cache"));
+  const known = new Set(Object.keys(state));
+  const browser = await openBrowser();
+  try {
+    for (const [i, [domain, entry]] of todo.entries()) {
+      const tag = `[${i + 1}/${todo.length}] ${domain}`;
+      try {
+        const snaps = pickSnapshots(await fetcher.captures(domain), opts.maxSnapshots);
+        if (snaps.length === 0) continue;
+        const rep = snaps[Math.min(snaps.length - 1, Math.floor(snaps.length / 3))];
+        const raw = await fetcher.get(rep.raw);
+        if (raw.status === 200) {
+          const decoded = decodeHtml(raw.body, raw.contentType);
+          const info = extract(decoded.html, domain, decoded.charset);
+          await recordCandidates(domain, info.outbound, known);
+          info.outbound.forEach((d) => known.add(d));
+        }
+        const n = await uploadShots(browser, opts, entry.id!, snaps);
+        state[domain] = { ...entry, pages: true, at: new Date().toISOString() };
+        console.log(`${tag}: ${n} screenshots added`);
+      } catch (err) {
+        if (err instanceof RateLimited) {
+          console.error(`\n${tag}: stopped. ${err.message}. Run enrich again later.`);
+          break;
+        }
+        console.error(`${tag}: failed: ${(err as Error).message}`);
+      } finally {
+        await saveState(state);
+      }
+    }
+  } finally {
+    await browser.close();
+  }
 }
 
 function pickEvenly<T>(arr: T[], n: number): T[] {
@@ -253,6 +316,7 @@ async function main() {
       shots: { type: "string" },
       redo: { type: "boolean" },
       "dry-run": { type: "boolean" },
+      "no-pages": { type: "boolean" },
       min: { type: "string" },
       help: { type: "boolean", short: "h" },
     },
@@ -270,7 +334,11 @@ async function main() {
       shots: Number(values.shots ?? 3),
       redo: !!values.redo,
       dryRun,
+      pages: !values["no-pages"],
     });
+  } else if (cmd === "enrich") {
+    const apiBase = (values.api ?? process.env.ATLAL_API ?? "https://atlal.saeed.cool").replace(/\/$/, "");
+    await enrich({ api: apiBase, token: await readToken(values.token, apiBase), maxSnapshots: Number(values["max-snapshots"] ?? 10), shots: Number(values.shots ?? 3) });
   } else if (cmd === "candidates") {
     const rows = await candidates(Number(values.min ?? 1));
     for (const [d, from] of rows) console.log(`${d}\t${from.size}\t${[...from].slice(0, 5).join(", ")}`);
