@@ -360,5 +360,6 @@
   "translate.send": "أرسل الترجمة",
   "entry.translate_link": "ترجم هذا المدخل",
   "entry.needs_arabic": "هذا المدخل بحاجة لنسخة عربية، فقد وصلنا بلغة أخرى.",
-  "entry.needs_arabic_link": "اقترح النص العربي"
+  "entry.needs_arabic_link": "اقترح النص العربي",
+  "user.greeting": "مرحبا بك يا"
 }

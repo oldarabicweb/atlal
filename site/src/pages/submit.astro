@@ -39,7 +39,7 @@ const [types, subsections, pending] = await Promise.all([getTerms("type"), getSu
 const sections = [...new Set(subsections.map((s) => s.section_name))];
 const sectionLabel = (ar: string) => { const s = subsections.find((x) => x.section_name === ar); return s ? pick(lang, s.section_name, s.section_name_en) : ar; };
 ---
-<Base title={t("submit.title")} active="submit" crumbs={[{ label: t("submit.title") }]} noindex>
+<Base title={t("submit.title")} reading active="submit" crumbs={[{ label: t("submit.title") }]} noindex>
   <div class="layout">
     <section class="box">
       <div class="box-head"><span>{t("submit.head")}</span></div>

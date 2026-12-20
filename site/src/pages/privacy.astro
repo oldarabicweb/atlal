@@ -6,7 +6,7 @@ import { useI18n } from "../i18n";
 
 const { t, lang } = useI18n(Astro.locals);
 ---
-<Base title={t("privacy.title")} crumbs={[{ label: t("privacy.title") }]} description={t("privacy.description")}>
+<Base title={t("privacy.title")} reading crumbs={[{ label: t("privacy.title") }]} description={t("privacy.description")}>
   <article class="box">
     <div class="box-head"><span>{t("privacy.title")}</span><small>{t("privacy.updated", { date: t("privacy.date") })}</small></div>
     <div class="box-body story" style="max-width:76ch">

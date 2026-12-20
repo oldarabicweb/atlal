@@ -1,3 +1,13 @@
+@font-face { font-family: "Noto Naskh Arabic"; font-style: normal; font-weight: 400; font-display: optional; src: url(/fonts/noto-naskh-arabic-arabic-400-normal.woff2) format("woff2"); unicode-range: U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC,U+102E0-102FB,U+10E60-10E7E,U+10EC2-10EC4,U+10EFC-10EFF,U+1EE00-1EE03,U+1EE05-1EE1F,U+1EE21-1EE22,U+1EE24,U+1EE27,U+1EE29-1EE32,U+1EE34-1EE37,U+1EE39,U+1EE3B,U+1EE42,U+1EE47,U+1EE49,U+1EE4B,U+1EE4D-1EE4F,U+1EE51-1EE52,U+1EE54,U+1EE57,U+1EE59,U+1EE5B,U+1EE5D,U+1EE5F,U+1EE61-1EE62,U+1EE64,U+1EE67-1EE6A,U+1EE6C-1EE72,U+1EE74-1EE77,U+1EE79-1EE7C,U+1EE7E,U+1EE80-1EE89,U+1EE8B-1EE9B,U+1EEA1-1EEA3,U+1EEA5-1EEA9,U+1EEAB-1EEBB,U+1EEF0-1EEF1; }
+@font-face { font-family: "Noto Naskh Arabic"; font-style: normal; font-weight: 600; font-display: optional; src: url(/fonts/noto-naskh-arabic-arabic-600-normal.woff2) format("woff2"); unicode-range: U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC,U+102E0-102FB,U+10E60-10E7E,U+10EC2-10EC4,U+10EFC-10EFF,U+1EE00-1EE03,U+1EE05-1EE1F,U+1EE21-1EE22,U+1EE24,U+1EE27,U+1EE29-1EE32,U+1EE34-1EE37,U+1EE39,U+1EE3B,U+1EE42,U+1EE47,U+1EE49,U+1EE4B,U+1EE4D-1EE4F,U+1EE51-1EE52,U+1EE54,U+1EE57,U+1EE59,U+1EE5B,U+1EE5D,U+1EE5F,U+1EE61-1EE62,U+1EE64,U+1EE67-1EE6A,U+1EE6C-1EE72,U+1EE74-1EE77,U+1EE79-1EE7C,U+1EE7E,U+1EE80-1EE89,U+1EE8B-1EE9B,U+1EEA1-1EEA3,U+1EEA5-1EEA9,U+1EEAB-1EEBB,U+1EEF0-1EEF1; }
+@font-face { font-family: "Noto Naskh Arabic"; font-style: normal; font-weight: 700; font-display: optional; src: url(/fonts/noto-naskh-arabic-arabic-700-normal.woff2) format("woff2"); unicode-range: U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC,U+102E0-102FB,U+10E60-10E7E,U+10EC2-10EC4,U+10EFC-10EFF,U+1EE00-1EE03,U+1EE05-1EE1F,U+1EE21-1EE22,U+1EE24,U+1EE27,U+1EE29-1EE32,U+1EE34-1EE37,U+1EE39,U+1EE3B,U+1EE42,U+1EE47,U+1EE49,U+1EE4B,U+1EE4D-1EE4F,U+1EE51-1EE52,U+1EE54,U+1EE57,U+1EE59,U+1EE5B,U+1EE5D,U+1EE5F,U+1EE61-1EE62,U+1EE64,U+1EE67-1EE6A,U+1EE6C-1EE72,U+1EE74-1EE77,U+1EE79-1EE7C,U+1EE7E,U+1EE80-1EE89,U+1EE8B-1EE9B,U+1EEA1-1EEA3,U+1EEA5-1EEA9,U+1EEAB-1EEBB,U+1EEF0-1EEF1; }
+@font-face { font-family: "Noto Naskh Arabic"; font-style: normal; font-weight: 400; font-display: optional; src: url(/fonts/noto-naskh-arabic-latin-400-normal.woff2) format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "Noto Naskh Arabic"; font-style: normal; font-weight: 600; font-display: optional; src: url(/fonts/noto-naskh-arabic-latin-600-normal.woff2) format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "Noto Naskh Arabic"; font-style: normal; font-weight: 700; font-display: optional; src: url(/fonts/noto-naskh-arabic-latin-700-normal.woff2) format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "IBM Plex Sans Arabic"; font-style: normal; font-weight: 400; font-display: optional; src: url(/fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2) format("woff2"); unicode-range: U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC,U+102E0-102FB,U+10E60-10E7E,U+10EC2-10EC4,U+10EFC-10EFF,U+1EE00-1EE03,U+1EE05-1EE1F,U+1EE21-1EE22,U+1EE24,U+1EE27,U+1EE29-1EE32,U+1EE34-1EE37,U+1EE39,U+1EE3B,U+1EE42,U+1EE47,U+1EE49,U+1EE4B,U+1EE4D-1EE4F,U+1EE51-1EE52,U+1EE54,U+1EE57,U+1EE59,U+1EE5B,U+1EE5D,U+1EE5F,U+1EE61-1EE62,U+1EE64,U+1EE67-1EE6A,U+1EE6C-1EE72,U+1EE74-1EE77,U+1EE79-1EE7C,U+1EE7E,U+1EE80-1EE89,U+1EE8B-1EE9B,U+1EEA1-1EEA3,U+1EEA5-1EEA9,U+1EEAB-1EEBB,U+1EEF0-1EEF1; }
+@font-face { font-family: "IBM Plex Sans Arabic"; font-style: normal; font-weight: 600; font-display: optional; src: url(/fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2) format("woff2"); unicode-range: U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC,U+102E0-102FB,U+10E60-10E7E,U+10EC2-10EC4,U+10EFC-10EFF,U+1EE00-1EE03,U+1EE05-1EE1F,U+1EE21-1EE22,U+1EE24,U+1EE27,U+1EE29-1EE32,U+1EE34-1EE37,U+1EE39,U+1EE3B,U+1EE42,U+1EE47,U+1EE49,U+1EE4B,U+1EE4D-1EE4F,U+1EE51-1EE52,U+1EE54,U+1EE57,U+1EE59,U+1EE5B,U+1EE5D,U+1EE5F,U+1EE61-1EE62,U+1EE64,U+1EE67-1EE6A,U+1EE6C-1EE72,U+1EE74-1EE77,U+1EE79-1EE7C,U+1EE7E,U+1EE80-1EE89,U+1EE8B-1EE9B,U+1EEA1-1EEA3,U+1EEA5-1EEA9,U+1EEAB-1EEBB,U+1EEF0-1EEF1; }
+@font-face { font-family: "IBM Plex Sans Arabic"; font-style: normal; font-weight: 400; font-display: optional; src: url(/fonts/ibm-plex-sans-arabic-latin-400-normal.woff2) format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "IBM Plex Sans Arabic"; font-style: normal; font-weight: 600; font-display: optional; src: url(/fonts/ibm-plex-sans-arabic-latin-600-normal.woff2) format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
 :root {
   --head-a: light-dark(#45678f, #2b405b);
   --head-b: light-dark(#2c4a6e, #1c2c41);
@@ -81,8 +91,21 @@ a:hover { text-decoration: underline; }
 .logo:hover { text-decoration: none; }
 .logo b { font-family: var(--read); font-size: 30px; font-weight: 700; line-height: 1; }
 .logo small { font-size: 12px; opacity: .85; }
-.userbar { font-size: 12px; text-align: end; }
-.userbar a { color: #fff; text-decoration: underline; }
+.userbar { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px 14px; font-size: 12px; color: #fff; }
+.userbar a { color: #fff; opacity: .92; }
+.userbar a:hover { opacity: 1; }
+.ub-group { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
+.ub-who { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.ub-who .av { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: rgba(255, 255, 255, .22); font-size: 11px; font-weight: bold; line-height: 1; }
+.ub-who .hello, .ub-account > .hello { opacity: .8; }
+.ub-who b { max-width: 16em; overflow: hidden; text-overflow: ellipsis; }
+.userbar a.strong { font-weight: bold; }
+.userbar .sep { width: 1px; height: 12px; background: rgba(255, 255, 255, .3); }
+.ub-tools { gap: 6px; padding-inline-start: 14px; border-inline-start: 1px solid rgba(255, 255, 255, .3); }
+.ub-btn { display: inline-flex; align-items: center; justify-content: center; height: 22px; padding: 0 8px; border: 1px solid rgba(255, 255, 255, .35); border-radius: 3px; background: none; color: #fff; font: inherit; line-height: 1; cursor: pointer; }
+.ub-btn:hover { background: rgba(255, 255, 255, .12); text-decoration: none; }
+.ub-btn.icon { width: 26px; padding: 0; }
+.ub-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
 .navbar { background: var(--nav-bg); border-bottom: 1px solid var(--nav-line); }
 .navbar .wrap { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding-top: 5px; padding-bottom: 5px; flex-wrap: wrap; }
@@ -250,6 +273,18 @@ form.edit legend { font-size: 12px; color: var(--th-text); font-weight: bold; pa
   .layout { grid-template-columns: 1fr; }
   .site-head .wrap { flex-direction: column; align-items: flex-start; }
   .navbar input[type=search] { width: 150px; }
+  .navbar nav { display: flex; flex-wrap: wrap; column-gap: 14px; }
+  .navbar nav a { margin-inline-end: 0; padding: 7px 0; }
+  .site-foot a { display: inline-block; padding: 5px 0; }
+  .box-head small a, .numtoggle { display: inline-block; padding: 7px 0; margin: -7px 0; }
+  .userbar { justify-content: flex-start; gap: 6px 16px; }
+  .userbar .sep { display: none; }
+  .ub-group { gap: 2px 16px; }
+  .ub-tools { padding-inline-start: 0; border-inline-start: 0; gap: 8px; }
+  .ub-account > a { padding: 6px 0; }
+  .ub-btn { height: 30px; padding: 0 10px; }
+  .ub-btn.icon { width: 32px; }
+  .ub-who b { max-width: 10em; }
   table.grid.stack thead { display: none; }
   table.grid.stack tr { display: block; border-bottom: 1px solid var(--line-soft); }
   table.grid.stack td { display: block; border: 0; padding: 4px 8px; width: auto !important; background: none !important; text-align: start !important; }
@@ -260,9 +295,6 @@ form.edit legend { font-size: 12px; color: var(--th-text); font-weight: bold; pa
 }
 
 .wrap.wide { max-width: 1360px; }
-.social { display: inline-flex; gap: 8px; margin-inline-end: 10px; vertical-align: middle; }
-.social a { color: #fff; opacity: .9; display: inline-flex; }
-.social a:hover { opacity: 1; }
 .banner { background: var(--banner-bg); border-bottom: 1px solid var(--notice-line); font-size: 12.5px; }
 .banner .wrap { padding-top: 6px; padding-bottom: 6px; }
 
@@ -303,14 +335,17 @@ form.edit legend { font-size: 12px; color: var(--th-text); font-weight: bold; pa
 .login-buttons { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
 .login-btn { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 12px; font-size: 14px; }
 .login-btn .g { font-weight: bold; font-family: Arial, sans-serif; color: #4285f4; font-size: 16px; }
-.theme-toggle { display: none; background: none; border: 0; padding: 0; margin-inline-end: 10px; color: #fff; opacity: .9; cursor: pointer; vertical-align: middle; }
-.theme-toggle:hover { opacity: 1; }
+.theme-toggle { display: none; }
 :root[data-theme] .theme-toggle { display: inline-flex; }
 :root[data-theme="dark"] .theme-toggle .moon, :root[data-theme="light"] .theme-toggle .sun { display: none; }
 input:not([type]), input[type=text], input[type=search], input[type=url], input[type=number], input[type=password], select, textarea { background-color: var(--input-bg); color: var(--text); border: 1px solid var(--input-line); }
-.lang-switch { margin-inline-end: 12px; font-weight: bold; }
 .entry-original { font-family: var(--read); color: var(--muted); font-size: 15px; margin-bottom: 4px; }
 .tr-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
 .tr-src { border: 1px solid var(--line-soft); background: var(--panel-soft); padding: 8px 10px; max-height: 460px; overflow: auto; font-size: 13px; }
 .tr-src .story { font-size: 13px; }
 @media (max-width: 700px) { .tr-grid { grid-template-columns: 1fr; } }
+ul.findings { margin: 0; padding-inline-start: 16px; }
+ul.findings li { margin: 2px 0; }
+.check-error b { color: var(--bad); }
+.check-warn b { color: var(--warn); }
+.check-info b { color: var(--muted); }

@@ -16,7 +16,7 @@ cachePage(Astro, []);
 const listHref = p.kind === "announcement" ? "/blog?kind=announcement" : "/blog";
 const listName = p.kind === "announcement" ? t("posts.announcements") : t("nav.blog");
 ---
-<Base title={p.title} description={p.summary || undefined} active="blog" crumbs={[{ href: listHref, label: listName }, { label: p.title }]} noindex={p.state !== "published"}>
+<Base title={p.title} reading description={p.summary || undefined} active="blog" crumbs={[{ href: listHref, label: listName }, { label: p.title }]} noindex={p.state !== "published"}>
   {p.state !== "published" && <div class="notice">{t("post.draft_notice")} <a href={link(`/admin/posts/${p.id}`)}>{t("post.edit_draft")}</a></div>}
   <article class="box">
     <div class="box-head"><span dir="auto">{p.title}</span><small>{listName}</small></div>

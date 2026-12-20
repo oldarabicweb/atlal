@@ -360,5 +360,6 @@
   "translate.send": "Send translation",
   "entry.translate_link": "Translate this entry",
   "entry.needs_arabic": "This entry needs an Arabic version; it reached us in another language.",
-  "entry.needs_arabic_link": "Suggest the Arabic text"
+  "entry.needs_arabic_link": "Suggest the Arabic text",
+  "user.greeting": "Welcome,"
 }

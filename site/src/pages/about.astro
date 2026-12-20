@@ -8,7 +8,7 @@ import { useI18n } from "../i18n";
 const { t, lang } = useI18n(Astro.locals);
 cachePage(Astro, []);
 ---
-<Base title={t("about.title")} active="about" crumbs={[{ label: t("about.title") }]}>
+<Base title={t("about.title")} reading active="about" crumbs={[{ label: t("about.title") }]}>
   <section class="box">
     <div class="box-head"><span>{t("about.title")}</span></div>
     {lang === "en" ? <AboutEn /> : <AboutAr />}

@@ -81,3 +81,9 @@ export function pickList(lang: Lang, json: string | null | undefined): string {
   const pairs = JSON.parse(json) as [string, string | null][];
   return pairs.map(([ar, en]) => pick(lang, ar, en)).join(lang === "ar" ? "، " : ", ");
 }
+
+export function initialOf(name: string): string {
+  const bare = name.trim().replace(/^ال(?=\S)/, "");
+  const first = new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(bare)[Symbol.iterator]().next().value?.segment;
+  return first ? first.toUpperCase() : "?";
+}

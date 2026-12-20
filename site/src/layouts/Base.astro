@@ -4,6 +4,7 @@ import { canReview } from "../lib/auth";
 import { getChrome } from "../lib/portal";
 import { useI18n } from "../i18n";
 import { alternates } from "../lib/lang";
+import { initialOf } from "../lib/format";
 import Icon from "../components/Icon.astro";
 import Logo from "../components/Logo.astro";
 import ThemeScript from "../components/ThemeScript.astro";
@@ -15,10 +16,13 @@ interface Props {
   active?: string;
   noindex?: boolean;
   wide?: boolean;
+  reading?: boolean;
 }
 
-const { title, description, crumbs = [], active = "", noindex = false, wide = false } = Astro.props;
+const { title, description, crumbs = [], active = "", noindex = false, wide = false, reading = false } = Astro.props;
 const { t, lang, dir, link } = useI18n(Astro.locals);
+const fontSub = lang === "ar" ? "arabic" : "latin";
+const preloads = [`ibm-plex-sans-arabic-${fontSub}-400`, `ibm-plex-sans-arabic-${fontSub}-600`, ...(reading ? [`noto-naskh-arabic-${fontSub}-400`] : [])];
 const user = Astro.locals.user;
 const here = Astro.locals.path ?? "/";
 const alt = alternates(here);
@@ -26,6 +30,7 @@ const other = lang === "ar" ? "en" : "ar";
 const abs = (p: string) => new URL(p, Astro.site ?? Astro.url).href;
 const onLogin = /^\/login(\?|$)/.test(here);
 const reviewer = canReview(user);
+const initial = user ? initialOf(user.name) : "";
 const { settings, banner } = await getChrome();
 const fullTitle = title ? `${title} | ${t("site.name")}` : `${t("site.name")}: ${t("site.tagline")}`;
 const q = Astro.url.searchParams.get("q") ?? "";
@@ -56,9 +61,9 @@ const nav = [
     <link rel="alternate" hreflang="ar" href={abs(alt.ar)} />
     <link rel="alternate" hreflang="en" href={abs(alt.en)} />
     <link rel="alternate" hreflang="x-default" href={abs(alt.ar)} />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600&family=Noto+Naskh+Arabic:wght@400;600;700&display=swap" rel="stylesheet" />
+    {preloads.map((f) => (
+      <link rel="preload" href={`/fonts/${f}-normal.woff2`} as="font" type="font/woff2" crossorigin />
+    ))}
     <script is:inline>
       (function () {
         if (document.documentElement.lang !== "ar" || localStorage.getItem("atlal-nums") !== "western") return;
@@ -81,17 +86,28 @@ const nav = [
       <div class={wide ? "wrap wide" : "wrap"}>
         <a class="logo" href={link("/")} aria-label={t("site.name")}><Logo height={30} /><small>{t("site.tagline")}</small></a>
         <div class="userbar">
-          <button class="theme-toggle" type="button" onclick="atlalToggleTheme()" title={t("theme.toggle")} aria-label={t("theme.toggle")}><Icon name="moon" class="moon" /><Icon name="sun" class="sun" /></button>
-          <a class="lang-switch" href={alt[other]} hreflang={other} lang={other}>{t("lang.switch")}</a>
-          <span class="social">
-            {settings.discord_url && <a href={settings.discord_url} rel="noopener" target="_blank" title={t("community.discord")} aria-label={t("community.discord")}><Icon name="discord" /></a>}
-            {settings.github_url && <a href={settings.github_url} rel="noopener" target="_blank" title={t("community.github")} aria-label={t("community.github")}><Icon name="github" /></a>}
-          </span>
           {user ? (
-            <>{t("user.welcome", { name: `\u2068${user.name}\u2069` })} · <a href={link("/me")}>{t("nav.mine")}</a>{reviewer && <> · <a href="/admin">{t("nav.dashboard")}</a></>} · <a href="/logout">{t("user.logout")}</a></>
+            <span class="ub-group ub-account">
+              <span class="ub-who"><span class="av" aria-hidden="true">{initial}</span><span class="hello">{t("user.greeting")}</span> <b dir="auto">{user.name}</b></span>
+              <span class="sep" aria-hidden="true"></span>
+              <a href={link("/me")}>{t("nav.mine")}</a>
+              {reviewer && <><span class="sep" aria-hidden="true"></span><a href="/admin">{t("nav.dashboard")}</a></>}
+              <span class="sep" aria-hidden="true"></span>
+              <a href="/logout">{t("user.logout")}</a>
+            </span>
           ) : (
-            <>{t("user.welcome", { name: t("user.guest") })} · <a href={onLogin ? link("/login") : `${link("/login")}?next=${encodeURIComponent(link(here))}`}>{t("user.login")}</a></>
+            <span class="ub-group ub-account">
+              <span class="hello">{t("user.welcome", { name: t("user.guest") })}</span>
+              <span class="sep" aria-hidden="true"></span>
+              <a class="strong" href={onLogin ? link("/login") : `${link("/login")}?next=${encodeURIComponent(link(here))}`}>{t("user.login")}</a>
+            </span>
           )}
+          <span class="ub-group ub-tools">
+            <a class="ub-btn lang-switch" href={alt[other]} hreflang={other} lang={other}>{t("lang.switch")}</a>
+            {settings.discord_url && <a class="ub-btn icon" href={settings.discord_url} rel="noopener" target="_blank" title={t("community.discord")} aria-label={t("community.discord")}><Icon name="discord" /></a>}
+            {settings.github_url && <a class="ub-btn icon" href={settings.github_url} rel="noopener" target="_blank" title={t("community.github")} aria-label={t("community.github")}><Icon name="github" /></a>}
+            <button class="ub-btn icon theme-toggle" type="button" onclick="atlalToggleTheme()" title={t("theme.toggle")} aria-label={t("theme.toggle")}><Icon name="moon" class="moon" /><Icon name="sun" class="sun" /></button>
+          </span>
         </div>
       </div>
     </header>

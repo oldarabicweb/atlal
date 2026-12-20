@@ -76,7 +76,7 @@ const relMark = (r: EntryFull["relations"][number]) => mark(lang === "ar" ? "ar"
 const domains = e.urls.map((u) => u.domain);
 const allSnaps = domains[0] ? `https://web.archive.org/web/*/${domains[0]}*` : null;
 ---
-<Base title={e.display.name} description={e.display.summary || undefined} crumbs={crumbs} noindex={e.state !== "published"}>
+<Base title={e.display.name} reading description={e.display.summary || undefined} crumbs={crumbs} noindex={e.state !== "published"}>
   {e.state !== "published" && (
     <div class="notice">{t("entry.draft_notice")} <a href={link(`/admin/e/${e.id}`)}>{t("entry.review_it")}</a></div>
   )}

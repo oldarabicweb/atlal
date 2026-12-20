@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { years, relTime, statusLabel, relationLabel, langName, pick, pickList } from "../src/lib/format";
+import { years, relTime, statusLabel, relationLabel, langName, pick, pickList, initialOf } from "../src/lib/format";
 
 const span = (over: Partial<Parameters<typeof years>[0]> = {}) => ({ start_year: 2004, start_approx: 0, end_year: null, end_approx: 0, still_active: 0, ...over });
 
@@ -71,5 +71,24 @@ describe("pickList", () => {
     expect(pickList("ar", json)).toBe("مصر، الأردن");
     expect(pickList("en", "[]")).toBe("");
     expect(pickList("en", null)).toBe("");
+  });
+});
+
+describe("initialOf", () => {
+  it("skips the Arabic definite article", () => {
+    expect(initialOf("المدير المحلي")).toBe("م");
+  });
+  it("keeps a name that starts with alef but has no article", () => {
+    expect(initialOf("أحمد")).toBe("أ");
+    expect(initialOf("ال")).toBe("ا");
+  });
+  it("uppercases Latin names and trims spaces", () => {
+    expect(initialOf("  saeed")).toBe("S");
+  });
+  it("keeps a whole emoji", () => {
+    expect(initialOf("✨ Saeed")).toBe("✨");
+  });
+  it("falls back for an empty name", () => {
+    expect(initialOf("   ")).toBe("?");
   });
 });
