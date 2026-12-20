@@ -306,6 +306,10 @@ async function candidates(min: number) {
   return [...counts.entries()].filter(([, s]) => s.size >= min).sort((a, b) => b[1].size - a[1].size || a[0].localeCompare(b[0]));
 }
 
+function apiBaseOf(explicit?: string) {
+  return (explicit ?? process.env.ATLAL_API ?? "https://atlal.saeed.cool").replace(/\/$/, "");
+}
+
 async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -326,7 +330,7 @@ async function main() {
   if (cmd === "run") {
     if (!arg) return console.log(HELP);
     const dryRun = !!values["dry-run"];
-    const apiBase = (values.api ?? process.env.ATLAL_API ?? "https://atlal.saeed.cool").replace(/\/$/, "");
+    const apiBase = apiBaseOf(values.api);
     await run(arg, {
       api: apiBase,
       token: dryRun ? "" : await readToken(values.token, apiBase),
@@ -337,7 +341,7 @@ async function main() {
       pages: !values["no-pages"],
     });
   } else if (cmd === "enrich") {
-    const apiBase = (values.api ?? process.env.ATLAL_API ?? "https://atlal.saeed.cool").replace(/\/$/, "");
+    const apiBase = apiBaseOf(values.api);
     await enrich({ api: apiBase, token: await readToken(values.token, apiBase), maxSnapshots: Number(values["max-snapshots"] ?? 10), shots: Number(values.shots ?? 3) });
   } else if (cmd === "candidates") {
     const rows = await candidates(Number(values.min ?? 1));

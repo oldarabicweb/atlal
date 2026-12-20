@@ -19,9 +19,17 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
     return ctx.redirect(ctx.locals.user ? "/me" : `/login?next=${encodeURIComponent(path)}`);
   }
 
-  const res = await next();
+  let res = await next();
+  try {
+    res.headers.set("x-content-type-options", "nosniff");
+  } catch {
+    res = new Response(res.body, res);
+  }
   if (!ctx.locals.cacheable && !res.headers.has("cache-control")) {
     res.headers.set("cache-control", "private, no-store");
   }
+  res.headers.set("x-content-type-options", "nosniff");
+  res.headers.set("x-frame-options", "DENY");
+  res.headers.set("referrer-policy", "strict-origin-when-cross-origin");
   return res;
 });

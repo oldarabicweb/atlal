@@ -2,7 +2,7 @@
 import Base from "../../layouts/Base.astro";
 import { getEntry } from "../../lib/db";
 import { canReview } from "../../lib/auth";
-import { years, num, STATUS_AR, RELATION_AR, LANG_NAMES, fileUrl, relTime } from "../../lib/format";
+import { years, num, STATUS_AR, RELATION_AR, LANG_NAMES, fileUrl, relTime, safeLink } from "../../lib/format";
 import { renderMarkdown } from "../../lib/markdown";
 import { cachePage, entryTag } from "../../lib/cache";
 import { canSubmit } from "../../lib/auth";
@@ -85,7 +85,7 @@ const allSnaps = domains[0] ? `https://web.archive.org/web/*/${domains[0]}*` : n
           {e.urls.length > 0 && <><dt>العنوان الأصلي</dt><dd class="ltr" style="text-align:right">{e.urls.map((u) => <span dir="ltr">{u.url} </span>)}</dd></>}
           {(e.archive.length > 0 || allSnaps) && (
             <><dt>الأرشيف</dt><dd>
-              {e.archive.filter((a) => a.label !== "year").map((a) => <a href={a.url} rel="nofollow noopener" target="_blank">{archiveLabel(a)}</a>)}
+              {e.archive.filter((a) => a.label !== "year" && safeLink(a.url)).map((a) => <a href={safeLink(a.url)} rel="nofollow noopener" target="_blank">{archiveLabel(a)}</a>)}
               {allSnaps && <a href={allSnaps} rel="nofollow noopener" target="_blank">كل اللقطات</a>}
             </dd></>
           )}
@@ -100,7 +100,7 @@ const allSnaps = domains[0] ? `https://web.archive.org/web/*/${domains[0]}*` : n
                 <a href={fileUrl(s.r2_key)} target="_blank"><img src={fileUrl(s.r2_key)} alt={s.caption || `لقطة من ${e.name_ar}`} loading="lazy" /></a>
                 <figcaption>
                   {s.caption || (s.year ? `لقطة ${num(s.year)}` : "لقطة شاشة")}
-                  {s.source_url && <> · <a href={s.source_url} rel="nofollow noopener" target="_blank">المصدر</a></>}
+                  {safeLink(s.source_url) && <> · <a href={safeLink(s.source_url)} rel="nofollow noopener" target="_blank">المصدر</a></>}
                 </figcaption>
               </figure>
             ))}
@@ -109,7 +109,7 @@ const allSnaps = domains[0] ? `https://web.archive.org/web/*/${domains[0]}*` : n
 
         {e.archive.filter((a) => a.label === "year").length > 0 && (
           <div class="t-desc" style="margin-top:6px">لقطات حسب السنة:
-            {e.archive.filter((a) => a.label === "year").map((a) => <> <a href={a.url} rel="nofollow noopener" target="_blank">{num(a.captured_at.slice(0, 4))}</a></>)}
+            {e.archive.filter((a) => a.label === "year" && safeLink(a.url)).map((a) => <> <a href={safeLink(a.url)} rel="nofollow noopener" target="_blank">{num(a.captured_at.slice(0, 4))}</a></>)}
           </div>
         )}
 
@@ -125,7 +125,7 @@ const allSnaps = domains[0] ? `https://web.archive.org/web/*/${domains[0]}*` : n
           <div style="margin-top:12px;font-size:12px">
             <b>المصادر:</b>
             <ol style="margin:4px 0;padding-right:20px">
-              {e.sources.map((s) => <li>{s.url ? <a href={s.url} rel="nofollow noopener" target="_blank">{s.text || s.url}</a> : s.text}</li>)}
+              {e.sources.map((s) => <li>{safeLink(s.url) ? <a href={safeLink(s.url)} rel="nofollow noopener" target="_blank">{s.text || s.url}</a> : s.text || s.url}</li>)}
             </ol>
           </div>
         )}
@@ -150,7 +150,7 @@ const allSnaps = domains[0] ? `https://web.archive.org/web/*/${domains[0]}*` : n
       e.memories.map((m) => (
         <div class="post" style="border-bottom:1px solid var(--line-soft)">
           <div class="who"><b>{m.author_name || "زائر"}</b></div>
-          <div class="body"><div class="when">{relTime(m.created_at)}</div>{m.body}</div>
+          <div class="body"><div class="when">{relTime(m.created_at)}</div><div style="white-space:pre-wrap">{m.body}</div></div>
         </div>
       ))
     )}

@@ -1,11 +1,11 @@
 import type { EntryInput, EntryFull } from "./db";
 
-const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
-const int = (f: FormData, k: string) => {
+export const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+export const int = (f: FormData, k: string) => {
   const v = str(f, k);
   return /^\d{1,4}$/.test(v) ? Number(v) : null;
 };
-const lines = (s: string) => s.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+export const lines = (s: string) => s.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 
 export function waybackTimestamp(url: string): string | null {
   const m = url.match(/web\.archive\.org\/web\/(\d{4,14})/);

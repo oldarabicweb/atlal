@@ -36,9 +36,13 @@ export async function verify(token: string | undefined): Promise<string | null> 
   if (!token) return null;
   const [body, sig] = token.split(".");
   if (!body || !sig) return null;
-  const expected = await sign(fromB64url(body));
-  if (!timingSafeEqual(expected, token)) return null;
-  return fromB64url(body);
+  try {
+    const value = fromB64url(body);
+    if (!timingSafeEqual(await sign(value), token)) return null;
+    return value;
+  } catch {
+    return null;
+  }
 }
 
 function timingSafeEqual(a: string, b: string) {
@@ -112,9 +116,14 @@ export async function upsertGithubUser(login: string, name: string): Promise<num
   return r.uid;
 }
 
-export function safeNext(next: string | null | undefined): string {
+export function safeLocal(next: string | null | undefined): string {
   const n = next ?? "";
   return n.startsWith("/") && !n.startsWith("//") && !n.startsWith("/\\") ? n : "/";
+}
+
+export function safeNext(next: string | null | undefined): string {
+  const n = safeLocal(next);
+  return /^\/(login|logout|gate|auth)(\/|\?|#|$)/.test(n) ? "/" : n;
 }
 
 const OAUTH = "atlal_oauth";

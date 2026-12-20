@@ -85,7 +85,7 @@ export type ListFilters = {
   from?: number;
   to?: number;
   sort?: "name" | "year" | "recent";
-  ids?: number[];
+  match?: string | null;
   limit?: number;
   offset?: number;
 };
@@ -236,10 +236,10 @@ export async function listEntries(f: ListFilters): Promise<{ items: ListItem[]; 
     where.push("e.start_year <= ?");
     params.push(f.to);
   }
-  if (f.ids) {
-    if (f.ids.length === 0) return { items: [], total: 0 };
-    where.push(`e.id IN (${f.ids.map(() => "?").join(",")})`);
-    params.push(...f.ids);
+  if (f.match !== undefined) {
+    if (!f.match) return { items: [], total: 0 };
+    where.push("e.id IN (SELECT entry_id FROM entry_search WHERE entry_search MATCH ?)");
+    params.push(f.match);
   }
   const order =
     f.sort === "year" ? "e.start_year IS NULL, e.start_year, e.name_ar" : f.sort === "recent" ? "e.published_at DESC" : "e.name_ar";
@@ -265,12 +265,12 @@ export async function timelineCounts() {
   ).results;
 }
 
-export async function searchIds(q: string): Promise<number[]> {
-  const tokens = searchTokens(q).slice(0, 8);
-  if (tokens.length === 0) return [];
-  const match = tokens.map((t) => `"${t.replace(/"/g, "")}"*`).join(" AND ");
-  const rows = await db().prepare("SELECT entry_id FROM entry_search WHERE entry_search MATCH ? ORDER BY rank LIMIT 500").bind(match).all<{ entry_id: number }>();
-  return rows.results.map((r) => Number(r.entry_id));
+export function searchMatch(q: string): string | null {
+  const tokens = searchTokens(q)
+    .map((t) => t.replace(/"/g, ""))
+    .filter(Boolean)
+    .slice(0, 8);
+  return tokens.length ? tokens.map((t) => `"${t}"*`).join(" AND ") : null;
 }
 
 export async function getEntry(by: { slug?: string; id?: number }, opts: { includeDraft?: boolean } = {}): Promise<EntryFull | null> {

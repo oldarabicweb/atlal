@@ -3,15 +3,15 @@ import Base from "../layouts/Base.astro";
 import EntryTable from "../components/EntryTable.astro";
 import Filters from "../components/Filters.astro";
 import Pager from "../components/Pager.astro";
-import { searchIds, listEntries, getTerms } from "../lib/db";
+import { searchMatch, listEntries, getTerms } from "../lib/db";
 import { readFilters, PER_PAGE } from "../lib/query";
 import { num } from "../lib/format";
 import { cachePage } from "../lib/cache";
 
 const { filters, values, page } = readFilters(Astro.url);
 const q = values.q?.trim() ?? "";
-const ids = q ? await searchIds(q) : undefined;
-const [list, terms] = await Promise.all([listEntries({ ...filters, ids }), getTerms()]);
+const match = q ? searchMatch(q) : undefined;
+const [list, terms] = await Promise.all([listEntries({ ...filters, match }), getTerms()]);
 cachePage(Astro, []);
 ---
 <Base title={q ? `بحث: ${q}` : "بحث متقدم"} active="search" crumbs={[{ label: "بحث" }]} noindex>

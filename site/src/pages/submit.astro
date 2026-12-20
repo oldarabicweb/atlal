@@ -4,14 +4,12 @@ import { getTerms, getSubsections } from "../lib/db";
 import { submitEntry, pendingCount, MAX_PENDING, type PublicEntry } from "../lib/contrib";
 import { canSubmit } from "../lib/auth";
 import { num } from "../lib/format";
+import { str, int, lines } from "../lib/forms";
 
 const user = Astro.locals.user;
 let errors: string[] = [];
 let v: PublicEntry = { name: "", name_latin: "", urls: [], subsection_id: null, type_id: null, start_year: null, end_year: null, still_active: false, summary: "", story_md: "", sources: [], note: "" };
 
-const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
-const int = (f: FormData, k: string) => (/^\d{1,4}$/.test(str(f, k)) ? Number(str(f, k)) : null);
-const lines = (s: string) => s.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 
 if (Astro.request.method === "POST" && user) {
   const f = await Astro.request.formData();

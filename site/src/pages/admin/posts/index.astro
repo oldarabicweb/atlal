@@ -2,6 +2,9 @@
 import Base from "../../../layouts/Base.astro";
 import { listPosts } from "../../../lib/portal";
 import { relTime } from "../../../lib/format";
+import { isAdmin } from "../../../lib/auth";
+
+if (!isAdmin(Astro.locals.user)) return Astro.redirect("/admin");
 
 const { items } = await listPosts({ includeDrafts: true, limit: 200 });
 ---

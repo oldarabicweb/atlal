@@ -2,6 +2,9 @@
 import Base from "../../layouts/Base.astro";
 import { listTeam, saveTeamMember, deleteTeamMember, getTeamMember, LEVELS, type TeamMember } from "../../lib/portal";
 import { invalidate } from "../../lib/cache";
+import { isAdmin } from "../../lib/auth";
+
+if (!isAdmin(Astro.locals.user)) return Astro.redirect("/admin");
 
 let flash = "";
 let errors: string[] = [];

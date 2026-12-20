@@ -60,3 +60,8 @@ export function relTime(iso: string | null, style: NumStyle = "eastern"): string
 export function fileUrl(key: string): string {
   return `/files/${key.split("/").map(encodeURIComponent).join("/")}`;
 }
+
+export function safeLink(url: string | null | undefined): string {
+  const u = (url ?? "").trim();
+  return /^https?:\/\/[^\s]+$/i.test(u) ? u : "";
+}

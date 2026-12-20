@@ -55,7 +55,10 @@ export async function getFile(key: string, db?: D1Database): Promise<StoredFile 
   let offset = 0;
   for (let i = 0; i < r.chunks; i++) {
     const c = await d.prepare("SELECT data FROM file_chunks WHERE key = ? AND idx = ?").bind(key, i).first<{ data: unknown }>();
-    if (!c) throw new Error(`missing chunk ${i} of ${key}`);
+    if (!c) {
+      console.error(`missing chunk ${i} of ${key}`);
+      return null;
+    }
     const part = toBytes(c.data);
     body.set(part, offset);
     offset += part.byteLength;
@@ -66,4 +69,25 @@ export async function getFile(key: string, db?: D1Database): Promise<StoredFile 
 export async function deleteFile(key: string, db?: D1Database) {
   const d = store(db);
   await d.batch([d.prepare("DELETE FROM file_chunks WHERE key = ?").bind(key), d.prepare("DELETE FROM files WHERE key = ?").bind(key)]);
+}
+
+export const MAX_IMAGE = 2 * 1024 * 1024;
+
+export function imageType(bytes: Uint8Array): "image/png" | "image/jpeg" | "image/webp" | "image/gif" | null {
+  const b = bytes;
+  if (b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
+  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b.length > 12 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return "image/webp";
+  if (b.length > 6 && b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38) return "image/gif";
+  return null;
+}
+
+export async function storeShot(entryId: number, data: ArrayBuffer): Promise<{ key: string } | { error: "type" | "size" }> {
+  if (data.byteLength > MAX_IMAGE) return { error: "size" };
+  const bytes = new Uint8Array(data);
+  const type = imageType(bytes);
+  if (!type) return { error: "type" };
+  const key = `shots/${entryId}/${crypto.randomUUID()}.${type.split("/")[1].replace("jpeg", "jpg")}`;
+  await putFile(key, bytes, type);
+  return { key };
 }

@@ -91,10 +91,14 @@ const admin = isAdmin(Astro.locals.user);
         <div class="box-body">
           <p><a class="btn primary" href="/admin/new">أضف مدخلا جديدا</a></p>
           <ul class="side-list" style="margin-bottom:10px">
-            <li><a href="/admin/posts">الإعلانات والمدونة</a></li>
-            <li><a href="/admin/team">فريق أطلال</a></li>
-            <li><a href="/admin/settings">روابط المجتمع والإعدادات</a></li>
-            {admin && <li><a href="/admin/members">الأعضاء والصلاحيات</a></li>}
+            {admin && (
+              <>
+                <li><a href="/admin/posts">الإعلانات والمدونة</a></li>
+                <li><a href="/admin/team">فريق أطلال</a></li>
+                <li><a href="/admin/settings">روابط المجتمع والإعدادات</a></li>
+                <li><a href="/admin/members">الأعضاء والصلاحيات</a></li>
+              </>
+            )}
           </ul>
           <form method="post">
             <input type="hidden" name="action" value="export" />

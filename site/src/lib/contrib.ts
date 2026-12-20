@@ -1,13 +1,13 @@
 import { env } from "cloudflare:workers";
 import { domainOf, SCOPE_END_YEAR } from "@atlal/shared";
 import { saveEntry, createSubmission, findEntryByDomain, rejectSubmission, type EntryInput } from "./db";
-import { putFile, deleteFile } from "./files";
+import { storeShot, deleteFile, MAX_IMAGE } from "./files";
+import { safeLink } from "./format";
 import type { SessionUser } from "./auth";
 
 const db = () => env.DB;
 
 export const MAX_PENDING = 30;
-export const MAX_IMAGE = 2 * 1024 * 1024;
 const ARABIC = /[\u0600-\u06FF]/;
 
 export type Result = { ok: true; id?: number } | { ok: false; errors: string[] };
@@ -125,13 +125,12 @@ export async function addPublicScreenshot(
   if (g) return { ok: false, errors: [g] };
   if (!file || file.size === 0) return { ok: false, errors: ["اختر صورة."] };
   if (file.size > MAX_IMAGE) return { ok: false, errors: ["حجم الصورة أكبر من ٢ م.ب."] };
-  if (!/^image\/(webp|png|jpeg|gif)$/.test(file.type)) return { ok: false, errors: ["نوع الصورة غير مدعوم."] };
-  if (meta.source_url && !/^https?:\/\//.test(meta.source_url)) return { ok: false, errors: ["رابط المصدر غير صالح."] };
+  if (meta.source_url.trim() && !safeLink(meta.source_url)) return { ok: false, errors: ["رابط المصدر غير صالح."] };
   const e = await entryOk(entryId);
   if (!e) return { ok: false, errors: ["المدخل غير موجود."] };
-  const ext = file.type.split("/")[1].replace("jpeg", "jpg");
-  const key = `shots/${entryId}/${crypto.randomUUID()}.${ext}`;
-  await putFile(key, await file.arrayBuffer(), file.type);
+  const stored = await storeShot(entryId, await file.arrayBuffer());
+  if ("error" in stored) return { ok: false, errors: [stored.error === "size" ? "حجم الصورة أكبر من ٢ م.ب." : "الملف ليس صورة مدعومة (PNG أو JPEG أو WebP أو GIF)."] };
+  const key = stored.key;
   const s = await db()
     .prepare("INSERT INTO screenshots (entry_id, r2_key, caption, year, source_url, user_id, state) VALUES (?, ?, ?, ?, ?, ?, 'pending') RETURNING id")
     .bind(entryId, key, meta.caption.trim().slice(0, 300), meta.year, meta.source_url.trim(), user!.id)

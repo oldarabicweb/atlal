@@ -1,13 +1,13 @@
 ---
 import Base from "../../layouts/Base.astro";
 import { getPost } from "../../lib/portal";
-import { canReview } from "../../lib/auth";
+import { isAdmin } from "../../lib/auth";
 import { renderMarkdown } from "../../lib/markdown";
 import { relTime, num } from "../../lib/format";
 import { cachePage } from "../../lib/cache";
 import { t } from "../../i18n";
 
-const reviewer = canReview(Astro.locals.user);
+const reviewer = isAdmin(Astro.locals.user);
 const p = await getPost({ slug: Astro.params.slug! }, reviewer);
 if (!p) return new Response(null, { status: 404 });
 cachePage(Astro, []);

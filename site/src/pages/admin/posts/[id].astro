@@ -2,6 +2,9 @@
 import Base from "../../../layouts/Base.astro";
 import { getPost, savePost, deletePost, type Post } from "../../../lib/portal";
 import { invalidate } from "../../../lib/cache";
+import { isAdmin } from "../../../lib/auth";
+
+if (!isAdmin(Astro.locals.user)) return Astro.redirect("/admin");
 
 const isNew = Astro.params.id === "new";
 const id = isNew ? undefined : Number(Astro.params.id);

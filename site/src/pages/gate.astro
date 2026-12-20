@@ -1,10 +1,10 @@
 ---
 import "../styles/site.css";
-import { passGate } from "../lib/auth";
+import { passGate, safeLocal } from "../lib/auth";
+import Logo from "../components/Logo.astro";
 
 let failed = false;
-const next = Astro.url.searchParams.get("next") || "/";
-const safeNext = next.startsWith("/") && !next.startsWith("//") ? next : "/";
+const safeNext = safeLocal(Astro.url.searchParams.get("next"));
 if (Astro.request.method === "POST") {
   const form = await Astro.request.formData();
   if (await passGate(Astro.cookies, String(form.get("password") ?? "").trim(), Astro.url.protocol === "https:")) {
@@ -20,9 +20,11 @@ if (Astro.request.method === "POST") {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
     <title>أطلال</title>
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   </head>
   <body>
-    <header class="site-head"><div class="wrap"><span class="logo"><b>أطلال</b><small>ذاكرة الويب العربي القديم</small></span></div></header>
+    <header class="site-head"><div class="wrap"><span class="logo"><Logo height={30} /><small>ذاكرة الويب العربي القديم</small></span></div></header>
     <div class="wrap" style="max-width:420px;padding-top:40px">
       <section class="box">
         <div class="box-head"><span>الموقع قيد الإنشاء</span></div>

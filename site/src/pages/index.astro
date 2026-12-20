@@ -7,6 +7,7 @@ import { listPosts, getChrome, teamGroups } from "../lib/portal";
 import { num, relTime } from "../lib/format";
 import { cachePage } from "../lib/cache";
 import { t } from "../i18n";
+import { canReview } from "../lib/auth";
 
 const [sections, stats, latest, announcements, blog, chrome, groups] = await Promise.all([
   getSections(),
@@ -111,7 +112,7 @@ const { settings } = chrome;
           {t("stats.screenshots")}: <b>{num(stats.screenshots)}</b><br />
           {t("stats.memories")}: <b>{num(stats.memories)}</b><br />
           {t("stats.translations")}: <b>{num(stats.translations)}</b>
-          {Astro.locals.user && <><br />{t("stats.pending")}: <b><a href="/admin">{num(stats.pending)}</a></b></>}
+          {canReview(Astro.locals.user) && <><br />{t("stats.pending")}: <b><a href="/admin">{num(stats.pending)}</a></b></>}
         </div>
       </section>
       <section class="box">

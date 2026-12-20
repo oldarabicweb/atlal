@@ -1,5 +1,7 @@
 import { env } from "cloudflare:workers";
 import { slugify } from "@atlal/shared";
+import { safeLink } from "./format";
+export { safeLink };
 
 export type Post = {
   id: number;
@@ -46,10 +48,6 @@ const db = () => env.DB;
 
 const POST_SELECT = `SELECT p.*, u.name AS author_name FROM posts p LEFT JOIN users u ON u.id = p.author_id`;
 
-export function safeLink(url: string): string {
-  const u = url.trim();
-  return /^https?:\/\//i.test(u) ? u : "";
-}
 
 export async function getChrome(): Promise<{ settings: Settings; banner: Pick<Post, "slug" | "title"> | null }> {
   const [s, b] = await db().batch([
