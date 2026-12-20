@@ -1,6 +1,8 @@
 import { env } from "cloudflare:workers";
 import { slugify } from "@atlal/shared";
 import { safeLink } from "./format";
+import { t, type Key } from "../i18n";
+import type { Lang } from "./lang";
 export { safeLink };
 
 export type Post = {
@@ -33,16 +35,13 @@ export type TeamMember = {
 
 export type Settings = { discord_url: string; github_url: string };
 
-export const LEVELS: [string, string][] = [
-  ["founder", "المؤسس"],
-  ["admin", "الإدارة"],
-  ["reviewer", "المشرفون"],
-  ["developer", "المطورون"],
-  ["translator", "المترجمون"],
-  ["designer", "المصممون"],
-  ["researcher", "الباحثون وجامعو المحتوى"],
-  ["other", "شكر خاص"],
-];
+export const LEVEL_KEYS = ["founder", "admin", "reviewer", "developer", "translator", "designer", "researcher", "other"] as const;
+
+export function levelLabel(level: string, lang: Lang = "ar"): string {
+  return t(`team.level.${level}` as Key, {}, lang);
+}
+
+export const LEVELS: [string, string][] = LEVEL_KEYS.map((k) => [k, levelLabel(k)]);
 
 const db = () => env.DB;
 
@@ -182,18 +181,15 @@ export async function topContributors(limit = 50) {
   ).results;
 }
 
-export function rankFor(n: number): string {
-  if (n >= 200) return "عضو مميز";
-  if (n >= 50) return "عضو نشط";
-  if (n >= 5) return "عضو";
-  return "عضو جديد";
+export function rankFor(n: number, lang: Lang = "ar"): string {
+  return t(n >= 200 ? "rank.top" : n >= 50 ? "rank.active" : n >= 5 ? "rank.member" : "rank.new", {}, lang);
 }
 
 export type TeamCard = { name: string; role: string; level: string; link: string; github: string; note: string };
 
-export async function teamGroups(): Promise<[string, string, TeamCard[]][]> {
+export async function teamGroups(lang: Lang = "ar"): Promise<[string, string, TeamCard[]][]> {
   const [team, roles] = await Promise.all([listTeam(), roleMembers()]);
-  const groups = new Map<string, TeamCard[]>(LEVELS.map(([k]) => [k, []]));
+  const groups = new Map<string, TeamCard[]>(LEVEL_KEYS.map((k) => [k, []]));
   const listed = new Set<string>();
   for (const m of team) {
     groups.get(m.level)!.push({ name: m.name, role: m.role_title, level: m.level, link: m.link, github: m.github, note: m.note });
@@ -203,7 +199,7 @@ export async function teamGroups(): Promise<[string, string, TeamCard[]][]> {
   for (const r of roles) {
     if (listed.has(`name:${r.name.trim()}`) || (r.github_login && listed.has(`gh:${r.github_login.toLowerCase()}`))) continue;
     const level = r.role === "admin" ? "admin" : "reviewer";
-    groups.get(level)!.push({ name: r.name, role: r.role === "admin" ? "إدارة الأطلال" : "مراجعة المحتوى", level, link: "", github: r.github_login ?? "", note: "" });
+    groups.get(level)!.push({ name: r.name, role: t(r.role === "admin" ? "team.role.admin" : "team.role.reviewer", {}, lang), level, link: "", github: r.github_login ?? "", note: "" });
   }
-  return LEVELS.map(([k, label]) => [k, label, groups.get(k)!] as [string, string, TeamCard[]]).filter(([, , cards]) => cards.length > 0);
+  return LEVEL_KEYS.map((k) => [k, levelLabel(k, lang), groups.get(k)!] as [string, string, TeamCard[]]).filter(([, , cards]) => cards.length > 0);
 }

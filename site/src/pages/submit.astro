@@ -1,13 +1,17 @@
 ---
+import { pick } from "../lib/format";
+import { useI18n, type Msg } from "../i18n";
 import Base from "../layouts/Base.astro";
 import { getTerms, getSubsections } from "../lib/db";
 import { submitEntry, pendingCount, MAX_PENDING, type PublicEntry } from "../lib/contrib";
 import { canSubmit } from "../lib/auth";
-import { num } from "../lib/format";
+
 import { str, int, lines } from "../lib/forms";
 
+const { t, tm, lang, link, num } = useI18n(Astro.locals);
+
 const user = Astro.locals.user;
-let errors: string[] = [];
+let errors: Msg[] = [];
 let v: PublicEntry = { name: "", name_latin: "", urls: [], subsection_id: null, type_id: null, start_year: null, end_year: null, still_active: false, summary: "", story_md: "", sources: [], note: "" };
 
 
@@ -28,65 +32,66 @@ if (Astro.request.method === "POST" && user) {
     note: str(f, "note"),
   };
   const r = await submitEntry(user, v);
-  if (r.ok) return Astro.redirect("/me?sent=entry");
+  if (r.ok) return Astro.redirect(link("/me?sent=entry"));
   errors = r.errors;
 }
 const [types, subsections, pending] = await Promise.all([getTerms("type"), getSubsections(), user ? pendingCount(user.id) : 0]);
 const sections = [...new Set(subsections.map((s) => s.section_name))];
+const sectionLabel = (ar: string) => { const s = subsections.find((x) => x.section_name === ar); return s ? pick(lang, s.section_name, s.section_name_en) : ar; };
 ---
-<Base title="أضف موقعا" active="submit" crumbs={[{ label: "أضف موقعا" }]} noindex>
+<Base title={t("submit.title")} active="submit" crumbs={[{ label: t("submit.title") }]} noindex>
   <div class="layout">
     <section class="box">
-      <div class="box-head"><span>أضف موقعا أو برنامجا إلى الأطلال</span></div>
+      <div class="box-head"><span>{t("submit.head")}</span></div>
       <div class="box-body">
         {!user ? (
-          <div class="notice">لتقترح موقعا <a href={`/login?next=${encodeURIComponent("/submit")}`}>سجل الدخول</a> أولا. نطلب ذلك لنشكرك باسمك ولنحمي الأطلال من الرسائل المزعجة.</div>
+          <div class="notice">{t("submit.login_pre")} <a href={`${link("/login")}?next=${encodeURIComponent(link("/submit"))}`}>{t("submit.login_link")}</a> {t("submit.login_post")}</div>
         ) : !canSubmit(user) ? (
-          <div class="notice bad">حسابك موقوف عن المساهمة.</div>
+          <div class="notice bad">{t("contrib.blocked")}</div>
         ) : (
           <>
-            {errors.length > 0 && <div class="notice bad">{errors.map((x) => <div>{x}</div>)}</div>}
+            {errors.length > 0 && <div class="notice bad">{errors.map((x) => <div>{tm(x)}</div>)}</div>}
             <form class="edit" method="post">
               <div class="row">
-                <div><label>اسم الموقع أو البرنامج *</label><input type="text" name="name" value={v.name} required maxlength="200" placeholder="مثل: منتدى الفريق العربي للبرمجة" /></div>
-                <div><label>اسمه اللاتيني إن وجد</label><input type="text" name="name_latin" value={v.name_latin} dir="ltr" maxlength="200" /></div>
+                <div><label>{t("submit.name")}</label><input type="text" name="name" value={v.name} required maxlength="200" placeholder={t("submit.name_hint")} /></div>
+                <div><label>{t("submit.latin")}</label><input type="text" name="name_latin" value={v.name_latin} dir="ltr" maxlength="200" /></div>
               </div>
-              <label>عنوانه القديم (سطر لكل عنوان، إن كنت تذكره)</label>
+              <label>{t("submit.urls")}</label>
               <textarea class="code" name="urls" dir="ltr" style="min-height:60px" placeholder="http://www.example.com">{v.urls.join("\n")}</textarea>
               <div class="row">
                 <div>
-                  <label>القسم</label>
+                  <label>{t("submit.section")}</label>
                   <select name="subsection_id">
-                    <option value="">لا أعرف</option>
+                    <option value="">{t("submit.unknown")}</option>
                     {sections.map((sec) => (
-                      <optgroup label={sec}>
-                        {subsections.filter((s) => s.section_name === sec).map((s) => <option value={s.id} selected={v.subsection_id === s.id}>{s.name_ar}</option>)}
+                      <optgroup label={sectionLabel(sec)}>
+                        {subsections.filter((s) => s.section_name === sec).map((s) => <option value={s.id} selected={v.subsection_id === s.id}>{pick(lang, s.name_ar, s.name_en)}</option>)}
                       </optgroup>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label>النوع</label>
+                  <label>{t("entries.col.type")}</label>
                   <select name="type_id">
-                    <option value="">لا أعرف</option>
-                    {types.map((t) => <option value={t.id} selected={v.type_id === t.id}>{t.name_ar}</option>)}
+                    <option value="">{t("submit.unknown")}</option>
+                    {types.map((x) => <option value={x.id} selected={v.type_id === x.id}>{pick(lang, x.name_ar, x.name_en)}</option>)}
                   </select>
                 </div>
               </div>
               <div class="row">
-                <div><label>سنة البداية تقريبا</label><input type="number" name="start_year" min="1980" max="2030" value={v.start_year ?? ""} /></div>
-                <div><label>سنة التوقف تقريبا</label><input type="number" name="end_year" min="1980" max="2030" value={v.end_year ?? ""} /></div>
-                <div><label style="margin-top:28px"><input type="checkbox" name="still_active" checked={v.still_active} /> ما زال يعمل</label></div>
+                <div><label>{t("submit.start")}</label><input type="number" name="start_year" min="1980" max="2030" value={v.start_year ?? ""} /></div>
+                <div><label>{t("submit.end")}</label><input type="number" name="end_year" min="1980" max="2030" value={v.end_year ?? ""} /></div>
+                <div><label style="margin-top:28px"><input type="checkbox" name="still_active" checked={v.still_active} /> {t("submit.still")}</label></div>
               </div>
-              <label>ما هو، في سطر أو سطرين</label>
+              <label>{t("submit.summary")}</label>
               <textarea name="summary" maxlength="600" style="min-height:60px">{v.summary}</textarea>
-              <label>قصته كما تعرفها (اختياري)</label>
-              <textarea name="story_md" style="min-height:160px" placeholder="من أنشأه؟ بماذا اشتهر؟ ماذا حدث له؟">{v.story_md}</textarea>
-              <label>مصادر (روابط أو مراجع، سطر لكل مصدر)</label>
+              <label>{t("submit.story")}</label>
+              <textarea name="story_md" style="min-height:160px" placeholder={t("submit.story_hint")}>{v.story_md}</textarea>
+              <label>{t("submit.sources")}</label>
               <textarea class="code" name="sources" style="min-height:60px">{v.sources.join("\n")}</textarea>
-              <label>ملاحظة للمراجعين (لا تنشر)</label>
-              <input type="text" name="note" value={v.note} maxlength="2000" placeholder="كيف تعرفه؟ هل كنت عضوا فيه؟" />
-              <p><button class="btn primary" type="submit">أرسل للمراجعة</button></p>
+              <label>{t("submit.note")}</label>
+              <input type="text" name="note" value={v.note} maxlength="2000" placeholder={t("submit.note_hint")} />
+              <p><button class="btn primary" type="submit">{t("submit.send")}</button></p>
             </form>
           </>
         )}
@@ -94,13 +99,13 @@ const sections = [...new Set(subsections.map((s) => s.section_name))];
     </section>
     <aside>
       <section class="box">
-        <div class="box-head soft"><span>قبل أن ترسل</span></div>
+        <div class="box-head soft"><span>{t("submit.before")}</span></div>
         <div class="box-body" style="font-size:12.5px;line-height:1.9">
-          أطلال تحفظ الويب العربي الذي بدأ قبل <b>٢٠١٢</b>: المنتديات والمدونات والبوابات وغرف الدردشة والبرامج ومشاريع التعريب.<br /><br />
-          لا بأس إن كانت معلوماتك ناقصة. اسم الموقع وحده يكفي لنبدأ البحث عنه في أرشيف الإنترنت.<br /><br />
-          كل اقتراح يراجعه فريق أطلال قبل نشره، وسيظهر اسمك على المدخل بعد قبوله.<br /><br />
-          الاسم بلغة غير العربية مقبول، وسيعلم المدخل بأنه بحاجة لنسخة عربية.
-          {user && <><br /><br />اقتراحاتك المعلقة: <b>{num(pending)}</b> من {num(MAX_PENDING)}</>}
+          {t("submit.before.scope", { year: num(2012) })}<br /><br />
+          {t("submit.before.partial")}<br /><br />
+          {t("submit.before.review")}<br /><br />
+          {t("submit.before.lang")}
+          {user && <><br /><br />{t("submit.pending", { n: num(pending), max: num(MAX_PENDING) })}</>}
         </div>
       </section>
     </aside>

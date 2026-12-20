@@ -1,4 +1,6 @@
 import { env } from "cloudflare:workers";
+import { safeLocal, safeNext } from "./lang";
+export { safeLocal, safeNext };
 import type { AstroCookies } from "astro";
 
 export type SessionUser = { id: number; name: string; login: string | null; role: "contributor" | "reviewer" | "admin"; blocked: number };
@@ -116,15 +118,6 @@ export async function upsertGithubUser(login: string, name: string): Promise<num
   return r.uid;
 }
 
-export function safeLocal(next: string | null | undefined): string {
-  const n = next ?? "";
-  return n.startsWith("/") && !n.startsWith("//") && !n.startsWith("/\\") ? n : "/";
-}
-
-export function safeNext(next: string | null | undefined): string {
-  const n = safeLocal(next);
-  return /^\/(login|logout|gate|auth)(\/|\?|#|$)/.test(n) ? "/" : n;
-}
 
 const OAUTH = "atlal_oauth";
 

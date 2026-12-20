@@ -1,0 +1,20 @@
+ALTER TABLE subsections ADD COLUMN description_en TEXT NOT NULL DEFAULT '';
+
+UPDATE subsections SET description_en = 'General, tech, sports, literature and other forums' WHERE slug = 'forums';
+UPDATE subsections SET description_en = 'Chat rooms, IRC channels and messengers' WHERE slug = 'chat';
+UPDATE subsections SET description_en = 'Linux, free software and tech community user groups' WHERE slug = 'user-groups';
+UPDATE subsections SET description_en = 'Mailing lists and email groups' WHERE slug = 'mailing-lists';
+UPDATE subsections SET description_en = 'Blogs on Maktoob, Blogger, Arabic WordPress and more' WHERE slug = 'blogs';
+UPDATE subsections SET description_en = 'Personal pages and sites' WHERE slug = 'personal-sites';
+UPDATE subsections SET description_en = 'Online magazines and periodical newsletters' WHERE slug = 'magazines';
+UPDATE subsections SET description_en = 'The major Arabic portals' WHERE slug = 'portals';
+UPDATE subsections SET description_en = 'Directories of Arabic websites' WHERE slug = 'directories';
+UPDATE subsections SET description_en = 'Arabic search engines' WHERE slug = 'search-engines';
+UPDATE subsections SET description_en = 'Email, hosting and download services' WHERE slug = 'services';
+UPDATE subsections SET description_en = 'Arabization of systems, software and documentation' WHERE slug = 'arabization';
+UPDATE subsections SET description_en = 'The first attempts at machine translation' WHERE slug = 'translation';
+UPDATE subsections SET description_en = 'Arabic Linux distributions and Arabized distributions' WHERE slug = 'linux-distros';
+UPDATE subsections SET description_en = 'Arabic or Arabized software' WHERE slug = 'software';
+UPDATE subsections SET description_en = 'Arabic fonts for computers and the web' WHERE slug = 'fonts';
+UPDATE subsections SET description_en = 'People who left their mark on the Arabic web' WHERE slug = 'people';
+UPDATE subsections SET description_en = 'Festivals, conferences and workshops' WHERE slug = 'events';

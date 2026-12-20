@@ -67,7 +67,7 @@ const title = isNew ? (kind === "blog" ? "تدوينة جديدة" : "إعلان
       <textarea name="body_md" style="min-height:280px">{post?.body_md ?? ""}</textarea>
       <div style="margin-top:8px">
         <label style="display:inline-flex;gap:4px"><input type="checkbox" name="pinned" checked={!!post?.pinned} /> تثبيت في أعلى القائمة</label>
-        <label style="display:inline-flex;gap:4px;margin-right:16px"><input type="checkbox" name="banner" checked={!!post?.banner} /> إظهاره كشريط في أعلى كل الصفحات (للإعلانات فقط)</label>
+        <label style="display:inline-flex;gap:4px;margin-inline-start:16px"><input type="checkbox" name="banner" checked={!!post?.banner} /> إظهاره كشريط في أعلى كل الصفحات (للإعلانات فقط)</label>
       </div>
       <div class="btn-row" style="margin-top:12px">
         <button class="btn" type="submit" name="then" value="draft">{post?.state === "published" ? "إلغاء النشر وحفظ كمسودة" : "حفظ كمسودة"}</button>

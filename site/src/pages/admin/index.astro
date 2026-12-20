@@ -4,7 +4,7 @@ import { env } from "cloudflare:workers";
 import { listQueue, getStats } from "../../lib/db";
 import { runExport, EXPORT_KEY } from "../../lib/export";
 import { headFile } from "../../lib/files";
-import { num, relTime, years, fileUrl } from "../../lib/format";
+import { num, relTime, years, fileUrl, langName } from "../../lib/format";
 import { acceptSubmission, rejectAny } from "../../lib/contrib";
 import { invalidate } from "../../lib/cache";
 import { isAdmin } from "../../lib/auth";
@@ -36,6 +36,14 @@ const payloadNote = (j: string) => {
   }
 };
 const admin = isAdmin(Astro.locals.user);
+const proposal = (j: string) => {
+  try {
+    const p = JSON.parse(j) as { lang?: string; name?: string; summary?: string; story_md?: string; source_rev?: number };
+    return { lang: String(p.lang ?? ""), name: String(p.name ?? ""), summary: String(p.summary ?? ""), story_md: String(p.story_md ?? ""), source_rev: Number(p.source_rev ?? 0) };
+  } catch {
+    return null;
+  }
+};
 ---
 <Base title="لوحة المراجعة" crumbs={[{ label: "لوحة المراجعة" }]} noindex>
   {flash && <div class="notice ok">{flash}</div>}
@@ -59,11 +67,26 @@ const admin = isAdmin(Astro.locals.user);
                     <span>#{q.id}</span>
                   )}
                   {q.name_latin && <span class="t-desc" dir="ltr"> ({q.name_latin})</span>}
-                  {q.kind === "entry" && q.url && <div class="t-desc" dir="ltr" style="text-align:right">{q.url}</div>}
+                  {q.kind === "entry" && q.url && <div class="t-desc ltr-start">{q.url}</div>}
                   {q.needs_arabic ? <span class="badge-state draft">بحاجة لنسخة عربية</span> : null}
                   {q.user_name && <div class="t-desc">من: {q.user_name}{q.user_login && <span dir="ltr"> @{q.user_login}</span>}</div>}
                   {payloadNote(q.payload_json) && <div class="quote">{payloadNote(q.payload_json)}</div>}
                   {q.memory_body && <div class="quote">{q.memory_body}</div>}
+                  {q.kind === "translation" && proposal(q.payload_json) && (() => {
+                    const p = proposal(q.payload_json)!;
+                    return (
+                      <div class="tr-grid" style="margin-top:6px">
+                        <div>
+                          <div class="t-desc">العربية (الأصل)</div>
+                          <div class="tr-src" lang="ar" dir="rtl"><b>{q.name_ar}</b><p>{q.ar_summary}</p>{q.ar_story && <div style="white-space:pre-wrap">{q.ar_story}</div>}</div>
+                        </div>
+                        <div>
+                          <div class="t-desc">{langName(p.lang)}</div>
+                          <div class="tr-src" lang={p.lang} dir="ltr"><b>{p.name}</b><p>{p.summary}</p>{p.story_md && <div style="white-space:pre-wrap">{p.story_md}</div>}</div>
+                        </div>
+                      </div>
+                    );
+                  })()}
                   {q.shot_key && (
                     <div style="margin-top:6px"><a href={fileUrl(q.shot_key)} target="_blank"><img src={fileUrl(q.shot_key)} alt="" style="max-width:320px;max-height:220px;border:1px solid var(--line)" /></a>{q.shot_caption && <div class="t-desc">{q.shot_caption}</div>}</div>
                   )}

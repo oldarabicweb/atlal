@@ -1,4 +1,6 @@
 import { toEasternDigits } from "@atlal/shared";
+import { t, hasKey, numIn, type Key } from "../i18n";
+import type { Lang } from "./lang";
 
 export type NumStyle = "eastern" | "western";
 
@@ -9,31 +11,29 @@ export function num(n: number | string | null | undefined, style: NumStyle = "ea
 
 export function years(
   e: { start_year: number | null; start_approx: number; end_year: number | null; end_approx: number; still_active: number },
-  style: NumStyle = "eastern"
+  lang: Lang = "ar"
 ): string {
-  const a = e.start_year ? `${e.start_approx ? "حوالي " : ""}${num(e.start_year, style)}` : "؟";
-  const b = e.still_active ? "اليوم" : e.end_year ? `${e.end_approx ? "حوالي " : ""}${num(e.end_year, style)}` : "؟";
-  if (!e.start_year && !e.end_year && !e.still_active) return "غير معروف";
+  const n = (v: number) => numIn(lang, v);
+  const y = (v: number, approx: number) => (approx ? t("years.about", { year: n(v) }, lang) : n(v));
+  if (!e.start_year && !e.end_year && !e.still_active) return t("years.unknown", {}, lang);
+  const a = e.start_year ? y(e.start_year, e.start_approx) : t("years.unknown_end", {}, lang);
+  const b = e.still_active ? t("years.today", {}, lang) : e.end_year ? y(e.end_year, e.end_approx) : t("years.unknown_end", {}, lang);
   if (e.start_year && e.end_year && e.start_year === e.end_year && !e.still_active) return a;
-  return `${a} إلى ${b}`;
+  return t("years.range", { a, b }, lang);
 }
 
-export const STATUS_AR: Record<string, string> = {
-  alive: "ما زال حيا",
-  dead: "توقف",
-  archived: "مؤرشف فقط",
-  unknown: "غير معروف",
-};
+export const STATUSES = ["alive", "dead", "archived", "unknown"] as const;
+export const RELATIONS = ["made_by", "part_of", "successor_of", "translation_of", "event_of", "mentioned_in", "related"] as const;
 
-export const RELATION_AR: Record<string, [string, string]> = {
-  made_by: ["من صنع", "صنع"],
-  part_of: ["جزء من", "يضم"],
-  successor_of: ["خلف", "سبق"],
-  translation_of: ["ترجمة لـ", "ترجم إلى"],
-  event_of: ["فعالية لـ", "نظم"],
-  mentioned_in: ["ذكر في", "يذكر"],
-  related: ["مرتبط بـ", "مرتبط بـ"],
-};
+export function statusLabel(status: string, lang: Lang = "ar"): string {
+  const key = `status.${status}`;
+  return hasKey(key, lang) ? t(key as Key, {}, lang) : t("status.unknown", {}, lang);
+}
+
+export function relationLabel(kind: string, direction: "out" | "in", lang: Lang = "ar"): string {
+  const key = `relation.${kind}.${direction}`;
+  return hasKey(key, lang) ? t(key as Key, {}, lang) : t(`relation.related.${direction}`, {}, lang);
+}
 
 export const LANG_NAMES: Record<string, string> = {
   ar: "العربية",
@@ -46,15 +46,21 @@ export const LANG_NAMES: Record<string, string> = {
   de: "Deutsch",
 };
 
-export function relTime(iso: string | null, style: NumStyle = "eastern"): string {
+export function langName(code: string): string {
+  return LANG_NAMES[code] ?? code;
+}
+
+export function relTime(iso: string | null, lang: Lang = "ar"): string {
   if (!iso) return "";
-  const t = new Date(iso.replace(" ", "T") + (iso.endsWith("Z") ? "" : "Z")).getTime();
-  const diff = Math.max(0, Date.now() - t) / 1000;
-  if (diff < 60) return "الآن";
-  if (diff < 3600) return `منذ ${num(Math.floor(diff / 60), style)} دقيقة`;
-  if (diff < 86400) return `منذ ${num(Math.floor(diff / 3600), style)} ساعة`;
-  if (diff < 86400 * 30) return `منذ ${num(Math.floor(diff / 86400), style)} يوم`;
-  return num(iso.slice(0, 10), style);
+  const at = new Date(iso.replace(" ", "T") + (iso.endsWith("Z") ? "" : "Z")).getTime();
+  const diff = Math.max(0, Date.now() - at) / 1000;
+  const ago = (unit: "minutes" | "hours" | "days", v: number) =>
+    t((v === 1 ? `time.${unit}.one` : `time.${unit}`) as Key, { n: numIn(lang, v) }, lang);
+  if (diff < 60) return t("time.now", {}, lang);
+  if (diff < 3600) return ago("minutes", Math.floor(diff / 60));
+  if (diff < 86400) return ago("hours", Math.floor(diff / 3600));
+  if (diff < 86400 * 30) return ago("days", Math.floor(diff / 86400));
+  return numIn(lang, iso.slice(0, 10));
 }
 
 export function fileUrl(key: string): string {
@@ -64,4 +70,14 @@ export function fileUrl(key: string): string {
 export function safeLink(url: string | null | undefined): string {
   const u = (url ?? "").trim();
   return /^https?:\/\/[^\s]+$/i.test(u) ? u : "";
+}
+
+export function pick(lang: Lang, ar: string, en: string | null | undefined): string {
+  return lang === "en" && en && en.trim() ? en : ar;
+}
+
+export function pickList(lang: Lang, json: string | null | undefined): string {
+  if (!json) return "";
+  const pairs = JSON.parse(json) as [string, string | null][];
+  return pairs.map(([ar, en]) => pick(lang, ar, en)).join(lang === "ar" ? "، " : ", ");
 }

@@ -1,29 +1,32 @@
 ---
+import { useI18n } from "../i18n";
 import Base from "../layouts/Base.astro";
 import EntryTable from "../components/EntryTable.astro";
 import Filters from "../components/Filters.astro";
 import Pager from "../components/Pager.astro";
 import { searchMatch, listEntries, getTerms } from "../lib/db";
 import { readFilters, PER_PAGE } from "../lib/query";
-import { num } from "../lib/format";
+
 import { cachePage } from "../lib/cache";
+
+const { t, tn, lang } = useI18n(Astro.locals);
 
 const { filters, values, page } = readFilters(Astro.url);
 const q = values.q?.trim() ?? "";
 const match = q ? searchMatch(q) : undefined;
-const [list, terms] = await Promise.all([listEntries({ ...filters, match }), getTerms()]);
+const [list, terms] = await Promise.all([listEntries({ ...filters, match, lang }), getTerms()]);
 cachePage(Astro, []);
 ---
-<Base title={q ? `بحث: ${q}` : "بحث متقدم"} active="search" crumbs={[{ label: "بحث" }]} noindex>
+<Base title={q ? t("search.title", { q }) : t("nav.search")} active="search" crumbs={[{ label: t("search.crumb") }]} noindex>
   <section class="box">
-    <div class="box-head"><span>{q ? <>نتائج البحث عن «{q}»</> : "كل المدخلات"}</span><small>{num(list.total)} نتيجة</small></div>
+    <div class="box-head"><span>{q ? t("search.results_for", { q }) : t("search.all")}</span><small>{tn("search.count", list.total)}</small></div>
     <form class="filters" method="get" style="border-bottom:0">
-      <label style="flex:1">كلمات البحث<input type="search" name="q" value={q} style="max-width:none;width:100%" placeholder="اسم، نطاق، وصف... مثل: منتديات، مكتوب، تعريب" /></label>
-      <button class="btn" type="submit">ابحث</button>
+      <label style="flex:1">{t("search.words")}<input type="search" name="q" value={q} style="max-width:none;width:100%" placeholder={t("search.hint")} /></label>
+      <button class="btn" type="submit">{t("search.button")}</button>
     </form>
     <Filters terms={terms} values={values} keepQ />
-    <EntryTable items={list.items} emptyText="لا توجد نتائج. جرب كلمة أقصر أو أزل بعض التصفيات." />
+    <EntryTable items={list.items} emptyText={t("search.none")} />
     <Pager total={list.total} page={page} per={PER_PAGE} />
   </section>
-  <p class="t-desc">البحث يتجاهل التشكيل والتطويل، ولا يفرق بين أ إ آ ا، ولا بين ة ه، ولا بين ى ي.</p>
+  <p class="t-desc">{t("search.normalize")}</p>
 </Base>

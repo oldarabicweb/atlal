@@ -1,3 +1,4 @@
+import { localize, langOf } from "../../../lib/lang";
 import type { APIRoute } from "astro";
 import { env } from "cloudflare:workers";
 import { finishOAuth, signInWith, startSession } from "../../../lib/auth";
@@ -18,14 +19,14 @@ export const GET: APIRoute = async ({ url, cookies, redirect, locals }) => {
     }),
   });
   const token = (await tokenRes.json().catch(() => ({}))) as { access_token?: string };
-  if (!token.access_token) return redirect("/login?error=refused");
+  if (!token.access_token) return redirect(`${localize("/login", langOf(f.next))}?error=refused`);
 
   const infoRes = await fetch("https://openidconnect.googleapis.com/v1/userinfo", { headers: { authorization: `Bearer ${token.access_token}` } });
-  if (!infoRes.ok) return redirect("/login?error=profile");
+  if (!infoRes.ok) return redirect(`${localize("/login", langOf(f.next))}?error=profile`);
   const info = (await infoRes.json()) as { sub?: string; name?: string; given_name?: string };
-  if (!info.sub) return redirect("/login?error=profile");
+  if (!info.sub) return redirect(`${localize("/login", langOf(f.next))}?error=profile`);
   const r = await signInWith("google", info.sub, info.name || info.given_name || "عضو", locals.user);
-  if ("error" in r) return redirect(`/login?error=${r.error}`);
+  if ("error" in r) return redirect(`${localize("/login", langOf(f.next))}?error=${r.error}`);
   await startSession(cookies, r.uid, url.protocol === "https:");
-  return redirect(locals.user ? "/me?linked=google" : f.next);
+  return redirect(locals.user ? localize("/me?linked=google", langOf(f.next)) : f.next);
 };

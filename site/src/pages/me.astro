@@ -1,34 +1,36 @@
 ---
+import { useI18n, type Msg } from "../i18n";
 import Base from "../layouts/Base.astro";
 import { mySubmissions } from "../lib/contrib";
 import { rankFor } from "../lib/portal";
-import { num, relTime } from "../lib/format";
+import { relTime } from "../lib/format";
 import { env } from "cloudflare:workers";
 import { configured, endSession } from "../lib/auth";
 import { deleteAccount, setDisplayName } from "../lib/contrib";
 import { invalidate } from "../lib/cache";
 
+const { t, tm, lang, link, num } = useI18n(Astro.locals);
+
 const user = Astro.locals.user;
-if (!user) return Astro.redirect("/login?next=/me");
+if (!user) return Astro.redirect(`${link("/login")}?next=${encodeURIComponent(link("/me"))}`);
 let deleteError = "";
-let nameError = "";
-let nameSaved = false;
+let nameError: Msg | null = null;
 if (Astro.request.method === "POST") {
   const f = await Astro.request.formData();
   if (f.get("action") === "rename") {
-    nameError = (await setDisplayName(user.id, String(f.get("name") ?? ""))) ?? "";
+    nameError = await setDisplayName(user.id, String(f.get("name") ?? ""));
     if (!nameError) {
       await invalidate(Astro as never, []);
-      return Astro.redirect("/me?renamed=1");
+      return Astro.redirect(link("/me?renamed=1"));
     }
   }
   if (f.get("action") === "delete_account") {
-    if (user.role === "admin") deleteError = "المدير لا يحذف حسابه من هنا. اجعل غيرك مديرا ثم اطلب منه تغيير صلاحيتك أولا.";
-    else if (String(f.get("confirm") ?? "").trim() !== "احذف") deleteError = "اكتب كلمة «احذف» للتأكيد.";
+    if (user.role === "admin") deleteError = t("me.admin_no_delete");
+    else if (String(f.get("confirm") ?? "").trim().toLowerCase() !== t("me.delete.word")) deleteError = t("me.delete.type_word", { word: t("me.delete.word") });
     else {
       await deleteAccount(user.id);
       endSession(Astro.cookies);
-      return Astro.redirect("/?account=deleted");
+      return Astro.redirect(link("/?account=deleted"));
     }
   }
 }
@@ -39,33 +41,33 @@ const canGithub = configured(env.GITHUB_CLIENT_ID);
 const canGoogle = configured(env.GOOGLE_CLIENT_ID);
 const sent = Astro.url.searchParams.get("sent");
 const accepted = items.filter((i) => i.state === "accepted").length;
-const KIND: Record<string, string> = { entry: "اقتراح موقع", edit: "تصحيح", screenshot: "لقطة شاشة", memory: "ذكرى", translation: "ترجمة" };
-const STATE: Record<string, [string, string]> = { pending: ["بانتظار المراجعة", "draft"], accepted: ["قبلت", "public"], rejected: ["لم تقبل", "removed"] };
-const ROLE: Record<string, string> = { admin: "الإدارة", reviewer: "مشرف", contributor: rankFor(accepted) };
+const KINDS = ["entry", "edit", "screenshot", "memory", "translation"];
+const STATE_CLASS: Record<string, string> = { pending: "draft", accepted: "public", rejected: "removed" };
+const ROLE: Record<string, string> = { admin: t("me.role.admin"), reviewer: t("me.role.reviewer"), contributor: rankFor(accepted, lang) };
 ---
-<Base title="مساهماتي" crumbs={[{ label: "مساهماتي" }]} noindex>
-  {Astro.url.searchParams.get("renamed") && <div class="notice ok">تغير اسمك الظاهر في كل مكان على أطلال.</div>}
-  {linked && <div class="notice ok">ربط حساب {linked === "google" ? "Google" : "GitHub"} بعضويتك. يمكنك الدخول بأي منهما.</div>}
-  {sent && <div class="notice ok">شكرا لك. وصلت مساهمتك وستظهر بعد مراجعتها.</div>}
-  {user.blocked ? <div class="notice bad">حسابك موقوف عن المساهمة.</div> : null}
+<Base title={t("me.title")} crumbs={[{ label: t("me.title") }]} noindex>
+  {Astro.url.searchParams.get("renamed") && <div class="notice ok">{t("me.renamed")}</div>}
+  {linked && <div class="notice ok">{t("me.linked", { provider: linked === "google" ? "Google" : "GitHub" })}</div>}
+  {sent && <div class="notice ok">{t("me.sent")}</div>}
+  {user.blocked ? <div class="notice bad">{t("contrib.blocked")}</div> : null}
   <div class="layout">
     <section class="box">
-      <div class="box-head"><span>مساهماتي</span><small>{num(items.length)}</small></div>
+      <div class="box-head"><span>{t("me.title")}</span><small>{num(items.length)}</small></div>
       {items.length === 0 ? (
-        <div class="empty">لم ترسل شيئا بعد. ابدأ <a href="/submit">باقتراح موقع</a> تتذكره، أو أضف ذكرى إلى أحد المدخلات.</div>
+        <div class="empty">{t("me.empty_pre")} <a href={link("/submit")}>{t("me.empty_link")}</a> {t("me.empty_post")}</div>
       ) : (
         <table class="grid stack">
-          <thead><tr><th>المساهمة</th><th>النوع</th><th>الحالة</th><th>أرسلت</th></tr></thead>
+          <thead><tr><th>{t("me.col.item")}</th><th>{t("entries.col.type")}</th><th>{t("me.col.state")}</th><th>{t("me.col.sent")}</th></tr></thead>
           <tbody>
             {items.map((i) => (
               <tr>
                 <td>
-                  {i.entry_slug && i.entry_state === "published" ? <a class="t-title" href={`/e/${i.entry_slug}`}>{i.entry_name}</a> : <span class="t-title">{i.entry_name || "(حذف)"}</span>}
-                  {i.state === "rejected" && i.note && <div class="t-desc">السبب: {i.note}</div>}
+                  {i.entry_slug && i.entry_state === "published" ? <a class="t-title" href={link(`/e/${i.entry_slug}`)}>{i.entry_name}</a> : <span class="t-title">{i.entry_name || t("me.deleted")}</span>}
+                  {i.state === "rejected" && i.note && <div class="t-desc">{t("me.reason", { note: i.note })}</div>}
                 </td>
-                <td>{KIND[i.kind] ?? i.kind}</td>
-                <td><span class={`badge-state ${STATE[i.state][1]}`}>{STATE[i.state][0]}</span></td>
-                <td class="side">{relTime(i.created_at)}</td>
+                <td>{KINDS.includes(i.kind) ? t(`kind.${i.kind}` as Parameters<typeof t>[0]) : i.kind}</td>
+                <td><span class={`badge-state ${STATE_CLASS[i.state]}`}>{t(`state.${i.state}` as Parameters<typeof t>[0])}</span></td>
+                <td class="side">{relTime(i.created_at, lang)}</td>
               </tr>
             ))}
           </tbody>
@@ -77,41 +79,41 @@ const ROLE: Record<string, string> = { admin: "الإدارة", reviewer: "مش�
         <div class="box-head soft"><span>{user.name}</span></div>
         <div class="box-body stats">
           {user.login && <span dir="ltr">@{user.login}</span>}{user.login && <br />}
-          الرتبة: <span class="rank">{ROLE[user.role]}</span><br />
-          مساهمات مقبولة: <b>{num(accepted)}</b>
+          {t("me.rank")} <span class="rank">{ROLE[user.role]}</span><br />
+          {t("me.accepted")} <b>{num(accepted)}</b>
         </div>
       </section>
       <section class="box">
-        <div class="box-head soft"><span>اسمك الظاهر</span></div>
+        <div class="box-head soft"><span>{t("me.name.title")}</span></div>
         <form class="box-body edit" method="post" style="font-size:12px">
-          {nameError && <div class="notice bad">{nameError}</div>}
+          {nameError && <div class="notice bad">{tm(nameError)}</div>}
           <input type="hidden" name="action" value="rename" />
-          <p style="margin-top:0">الاسم الذي يظهر على ذكرياتك ومساهماتك وفي صفحة الفريق.</p>
+          <p style="margin-top:0">{t("me.name.help")}</p>
           <input type="text" name="name" value={user.name} required minlength="2" maxlength="60" />
-          <p><button class="btn" type="submit">حفظ الاسم</button></p>
+          <p><button class="btn" type="submit">{t("me.name.save")}</button></p>
         </form>
       </section>
       <section class="box">
-        <div class="box-head soft"><span>طرق الدخول</span></div>
+        <div class="box-head soft"><span>{t("me.logins")}</span></div>
         <div class="box-body" style="font-size:12.5px;line-height:2">
-          GitHub: {ids?.github_login ? <b dir="ltr">@{ids.github_login}</b> : canGithub ? <a href="/auth/github?next=/me">اربط حساب GitHub</a> : "غير مربوط"}<br />
-          Google: {ids?.google_sub ? <b>مربوط</b> : canGoogle ? <a href="/auth/google?next=/me">اربط حساب Google</a> : "غير مربوط"}
+          GitHub: {ids?.github_login ? <b dir="ltr">@{ids.github_login}</b> : canGithub ? <a href={`/auth/github?next=${encodeURIComponent(link("/me"))}`}>{t("me.link_github")}</a> : t("me.not_linked")}<br />
+          Google: {ids?.google_sub ? <b>{t("me.linked_yes")}</b> : canGoogle ? <a href={`/auth/google?next=${encodeURIComponent(link("/me"))}`}>{t("me.link_google")}</a> : t("me.not_linked")}
         </div>
       </section>
       <section class="box">
-        <div class="box-head soft"><span>حذف حسابي</span></div>
+        <div class="box-head soft"><span>{t("me.delete.title")}</span></div>
         <form class="box-body edit" method="post" style="font-size:12px">
           {deleteError && <div class="notice bad">{deleteError}</div>}
           <input type="hidden" name="action" value="delete_account" />
-          <p style="margin-top:0">يحذف عضويتك واسمك وربط حساباتك نهائيا، ويلغي مساهماتك المعلقة. ما قبل ونشر يبقى في الأطلال دون اسمك. التفاصيل في <a href="/privacy">سياسة الخصوصية</a>.</p>
-          <label>اكتب «احذف» للتأكيد</label>
+          <p style="margin-top:0">{t("me.delete.help")} <a href={link("/privacy")}>{t("login.privacy_link")}</a>.</p>
+          <label>{t("me.delete.label", { word: t("me.delete.word") })}</label>
           <input type="text" name="confirm" autocomplete="off" />
-          <p><button class="btn danger" type="submit">احذف حسابي نهائيا</button></p>
+          <p><button class="btn danger" type="submit">{t("me.delete.button")}</button></p>
         </form>
       </section>
       <section class="box">
-        <div class="box-head soft"><span>ساهم</span></div>
-        <div class="box-body"><ul class="side-list"><li><a href="/submit">اقترح موقعا أو برنامجا</a></li><li><a href="/timeline">تصفح الخط الزمني وأضف ذكرى</a></li></ul></div>
+        <div class="box-head soft"><span>{t("me.help.title")}</span></div>
+        <div class="box-body"><ul class="side-list"><li><a href={link("/submit")}>{t("me.help.submit")}</a></li><li><a href={link("/timeline")}>{t("me.help.timeline")}</a></li></ul></div>
       </section>
     </aside>
   </div>

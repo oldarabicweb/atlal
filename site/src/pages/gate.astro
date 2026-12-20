@@ -3,6 +3,9 @@ import "../styles/site.css";
 import { passGate, safeLocal } from "../lib/auth";
 import Logo from "../components/Logo.astro";
 import ThemeScript from "../components/ThemeScript.astro";
+import { useI18n } from "../i18n";
+
+const { t, lang, dir } = useI18n(Astro.locals);
 
 let failed = false;
 const safeNext = safeLocal(Astro.url.searchParams.get("next"));
@@ -15,27 +18,27 @@ if (Astro.request.method === "POST") {
 }
 ---
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html lang={lang} dir={dir}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
-    <title>أطلال</title>
+    <title>{t("site.name")}</title>
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <ThemeScript />
   </head>
   <body>
-    <header class="site-head"><div class="wrap"><span class="logo"><Logo height={30} /><small>ذاكرة الويب العربي القديم</small></span></div></header>
+    <header class="site-head"><div class="wrap"><span class="logo"><Logo height={30} /><small>{t("site.tagline")}</small></span></div></header>
     <div class="wrap" style="max-width:420px;padding-top:40px">
       <section class="box">
-        <div class="box-head"><span>الموقع قيد الإنشاء</span></div>
+        <div class="box-head"><span>{t("gate.title")}</span></div>
         <form class="box-body edit" method="post">
-          <p>أطلال ما زال خاصا أثناء جمع المحتوى الأول. أدخل كلمة المرور للمتابعة.</p>
-          {failed && <div class="notice bad">كلمة المرور غير صحيحة.</div>}
-          <label for="pw">كلمة المرور</label>
+          <p>{t("gate.body")}</p>
+          {failed && <div class="notice bad">{t("gate.wrong")}</div>}
+          <label for="pw">{t("gate.password")}</label>
           <input id="pw" type="password" name="password" autocomplete="current-password" required />
-          <p><button class="btn primary" type="submit">دخول</button></p>
+          <p><button class="btn primary" type="submit">{t("gate.enter")}</button></p>
         </form>
       </section>
     </div>

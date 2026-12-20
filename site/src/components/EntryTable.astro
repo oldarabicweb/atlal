@@ -1,12 +1,15 @@
 ---
 import type { ListItem } from "../lib/db";
-import { years, num, STATUS_AR } from "../lib/format";
+import { years, statusLabel, pick, pickList } from "../lib/format";
+import { useI18n } from "../i18n";
 
 interface Props {
   items: ListItem[];
   emptyText?: string;
 }
-const { items, emptyText = "لا توجد مدخلات بعد في هذا القسم." } = Astro.props;
+const { t, lang, link, num } = useI18n(Astro.locals);
+const { items, emptyText = t("entries.empty") } = Astro.props;
+const mark = (l: string) => (l === "" ? { dir: "auto" } : l === lang ? {} : { lang: l, dir: l === "ar" ? "rtl" : "ltr" });
 ---
 {items.length === 0 ? (
   <div class="empty">{emptyText}</div>
@@ -14,28 +17,28 @@ const { items, emptyText = "لا توجد مدخلات بعد في هذا الق
   <table class="grid stack">
     <thead>
       <tr>
-        <th>المدخل</th>
-        <th>النوع</th>
-        <th>سنوات النشاط</th>
-        <th>البلد</th>
-        <th>المنصة</th>
-        <th>الحالة</th>
-        <th title="لقطات / ذكريات">لقطات</th>
+        <th>{t("entries.col.entry")}</th>
+        <th>{t("entries.col.type")}</th>
+        <th>{t("entries.col.years")}</th>
+        <th>{t("entries.col.country")}</th>
+        <th>{t("entries.col.platform")}</th>
+        <th>{t("entries.col.status")}</th>
+        <th title={t("entries.col.shots_title")}>{t("entries.col.shots")}</th>
       </tr>
     </thead>
     <tbody>
       {items.map((e) => (
         <tr>
           <td>
-            <a class="t-title" href={`/e/${e.slug}`}>{e.name_ar}</a>
-            {e.name_latin && <span class="t-desc" dir="ltr"> ({e.name_latin})</span>}
-            {e.summary && <div class="t-desc">{e.summary.length > 140 ? e.summary.slice(0, 140) + "…" : e.summary}</div>}
+            <a class="t-title" href={link(`/e/${e.slug}`)} {...mark(e.name_lang)}>{e.display_name}</a>
+            {e.name_latin && e.name_latin !== e.display_name && <span class="t-desc" dir="ltr"> ({e.name_latin})</span>}
+            {e.display_summary && <div class="t-desc" {...mark(e.summary_lang)}>{e.display_summary.length > 140 ? e.display_summary.slice(0, 140) + "…" : e.display_summary}</div>}
           </td>
-          <td style="white-space:nowrap">{e.type_name ?? ""}</td>
-          <td style="white-space:nowrap">{years(e)}</td>
-          <td>{e.countries ?? ""}</td>
-          <td>{e.platforms ?? ""}</td>
-          <td style="white-space:nowrap">{STATUS_AR[e.status]}</td>
+          <td style="white-space:nowrap">{e.type_name ? pick(lang, e.type_name, e.type_name_en) : ""}</td>
+          <td style="white-space:nowrap">{years(e, lang)}</td>
+          <td>{pickList(lang, e.countries_json)}</td>
+          <td>{pickList(lang, e.platforms_json)}</td>
+          <td style="white-space:nowrap">{statusLabel(e.status, lang)}</td>
           <td class="num">{num(e.shots)} / {num(e.memories)}</td>
         </tr>
       ))}

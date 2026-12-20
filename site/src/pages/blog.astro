@@ -2,9 +2,11 @@
 import Base from "../layouts/Base.astro";
 import Pager from "../components/Pager.astro";
 import { listPosts } from "../lib/portal";
-import { relTime, num } from "../lib/format";
+import { relTime } from "../lib/format";
 import { cachePage } from "../lib/cache";
-import { t } from "../i18n";
+import { useI18n } from "../i18n";
+
+const { t, tn, lang, link } = useI18n(Astro.locals);
 
 const kind = Astro.url.searchParams.get("kind") === "announcement" ? "announcement" : "blog";
 const page = Math.max(1, Number(Astro.url.searchParams.get("page")) || 1);
@@ -18,7 +20,7 @@ const title = kind === "announcement" ? t("posts.announcements") : t("nav.blog")
     <div class="box-head">
       <span>{title}</span>
       <small>
-        {kind === "blog" ? <a href="/blog?kind=announcement">{t("posts.announcements")}</a> : <a href="/blog">{t("nav.blog")}</a>}
+        {kind === "blog" ? <a href={link("/blog?kind=announcement")}>{t("posts.announcements")}</a> : <a href={link("/blog")}>{t("nav.blog")}</a>}
       </small>
     </div>
     {items.length === 0 ? <div class="empty">{t("posts.none")}</div> : (
@@ -27,11 +29,11 @@ const title = kind === "announcement" ? t("posts.announcements") : t("nav.blog")
           {items.map((p) => (
             <tr>
               <td>
-                <a class="t-title" href={`/posts/${p.slug}`}>{p.title}</a>
-                {p.pinned ? <span class="tag" style="margin-right:6px">{t("posts.pinned")}</span> : null}
-                {p.summary && <div class="t-desc" style="font-size:12.5px">{p.summary}</div>}
+                <a class="t-title" href={link(`/posts/${p.slug}`)} dir="auto">{p.title}</a>
+                {p.pinned ? <span class="tag" style="margin-inline-start:6px">{t("posts.pinned")}</span> : null}
+                {p.summary && <div class="t-desc" style="font-size:12.5px" dir="auto">{p.summary}</div>}
               </td>
-              <td class="side">{p.author_name ?? ""}<br />{relTime(p.published_at)}</td>
+              <td class="side">{p.author_name ?? ""}<br />{relTime(p.published_at, lang)}</td>
             </tr>
           ))}
         </tbody>
@@ -39,5 +41,5 @@ const title = kind === "announcement" ? t("posts.announcements") : t("nav.blog")
     )}
     <Pager total={total} page={page} per={PER} />
   </section>
-  <p class="t-desc">{num(total)} {kind === "announcement" ? "إعلان" : "تدوينة"}</p>
+  <p class="t-desc">{tn(kind === "announcement" ? "blog.count.announcement" : "blog.count.blog", total)}</p>
 </Base>

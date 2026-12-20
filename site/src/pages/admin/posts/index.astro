@@ -17,7 +17,7 @@ const { items } = await listPosts({ includeDrafts: true, limit: 200 });
         <tbody>
           {items.map((p) => (
             <tr>
-              <td><a class="t-title" href={`/admin/posts/${p.id}`}>{p.title}</a>{p.pinned ? <span class="tag" style="margin-right:6px">مثبت</span> : null}{p.banner ? <span class="tag">شريط علوي</span> : null}</td>
+              <td><a class="t-title" href={`/admin/posts/${p.id}`}>{p.title}</a>{p.pinned ? <span class="tag" style="margin-inline-start:6px">مثبت</span> : null}{p.banner ? <span class="tag">شريط علوي</span> : null}</td>
               <td>{p.kind === "blog" ? "تدوينة" : "إعلان"}</td>
               <td><span class={`badge-state ${p.state === "draft" ? "draft" : "public"}`}>{p.state === "draft" ? "مسودة" : "منشور"}</span></td>
               <td class="side">{relTime(p.published_at ?? p.created_at)}</td>

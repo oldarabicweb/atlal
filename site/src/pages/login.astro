@@ -1,8 +1,11 @@
 ---
+import { useI18n } from "../i18n";
 import Base from "../layouts/Base.astro";
 import Icon from "../components/Icon.astro";
 import { env } from "cloudflare:workers";
 import { upsertGithubUser, startSession, configured, safeNext } from "../lib/auth";
+
+const { t, link } = useI18n(Astro.locals);
 
 const next = safeNext(Astro.url.searchParams.get("next"));
 const local = ["localhost", "127.0.0.1"].includes(Astro.url.hostname);
@@ -12,40 +15,32 @@ const google = configured(env.GOOGLE_CLIENT_ID) && configured(env.GOOGLE_CLIENT_
 
 if (Astro.request.method === "POST" && devLogin) {
   const asMember = (await Astro.request.formData().catch(() => null))?.get("as") === "member";
-  const uid = asMember ? await upsertGithubUser("dev-member", "عضو تجريبي") : await upsertGithubUser("dev-admin", "المدير المحلي");
+  const uid = asMember ? await upsertGithubUser("dev-member", t("dev.member_name")) : await upsertGithubUser("dev-admin", t("dev.admin_name"));
   if (!asMember) await env.DB.prepare("UPDATE users SET role = 'admin' WHERE id = ?").bind(uid).run();
   await startSession(Astro.cookies, uid, false);
   return Astro.redirect(next);
 }
 if (Astro.locals.user && !Astro.url.searchParams.get("error")) return Astro.redirect(next);
 
-const ERRORS: Record<string, string> = {
-  expired: "انتهت مهلة تسجيل الدخول. حاول مرة أخرى.",
-  state: "طلب تسجيل الدخول غير صالح. حاول مرة أخرى.",
-  cancelled: "ألغي تسجيل الدخول.",
-  refused: "رفض مزود الحساب تسجيل الدخول. حاول مرة أخرى.",
-  profile: "تعذر قراءة بيانات حسابك. حاول مرة أخرى.",
-  linked: "هذا الحساب مربوط بالفعل بعضوية أخرى في أطلال.",
-  off: "طريقة الدخول هذه غير متاحة حاليا.",
-};
-const error = ERRORS[Astro.url.searchParams.get("error") ?? ""];
+const code = Astro.url.searchParams.get("error") ?? "";
+const error = ["expired", "state", "cancelled", "refused", "profile", "linked", "off"].includes(code) ? t(`login.error.${code}` as Parameters<typeof t>[0]) : "";
 const q = `?next=${encodeURIComponent(next)}`;
 ---
-<Base title="تسجيل الدخول" crumbs={[{ label: "تسجيل الدخول" }]} noindex>
+<Base title={t("login.title")} crumbs={[{ label: t("login.title") }]} noindex>
   <section class="box" style="max-width:480px">
-    <div class="box-head"><span>تسجيل الدخول</span></div>
+    <div class="box-head"><span>{t("login.title")}</span></div>
     <div class="box-body">
       {error && <div class="notice bad">{error}</div>}
-      <p>سجل الدخول لتقترح المواقع وتضيف ذكرياتك ولقطات الشاشة والتصحيحات. لا نطلب بريدك الإلكتروني، نأخذ اسمك فقط لنشكرك به.</p>
+      <p>{t("login.intro")}</p>
       <div class="login-buttons">
-        {google && <a class="btn login-btn" href={`/auth/google${q}`}><span class="g">G</span> الدخول بحساب Google</a>}
-        {github && <a class="btn login-btn" href={`/auth/github${q}`}><Icon name="github" /> الدخول بحساب GitHub</a>}
+        {google && <a class="btn login-btn" href={link(`/auth/google${q}`)}><span class="g">G</span> {t("login.google")}</a>}
+        {github && <a class="btn login-btn" href={link(`/auth/github${q}`)}><Icon name="github" /> {t("login.github")}</a>}
       </div>
       {devLogin && (
-        <form method="post" class="btn-row" style="margin-top:10px"><button class="btn" type="submit">دخول محلي كمدير (للتطوير فقط)</button><button class="btn" type="submit" name="as" value="member">دخول محلي كعضو</button></form>
+        <form method="post" class="btn-row" style="margin-top:10px"><button class="btn" type="submit">{t("login.dev_admin")}</button><button class="btn" type="submit" name="as" value="member">{t("login.dev_member")}</button></form>
       )}
-      {!github && !google && !devLogin && <div class="notice">لم يضبط تسجيل الدخول بعد.</div>}
-      <p class="t-desc">تسجيل الدخول لأول مرة ينشئ عضويتك تلقائيا. يمكنك ربط الحسابين بعضوية واحدة من صفحة «مساهماتي». اقرأ <a href="/privacy">سياسة الخصوصية</a>.</p>
+      {!github && !google && !devLogin && <div class="notice">{t("login.not_set")}</div>}
+      <p class="t-desc">{t("login.note")} {t("login.read")} <a href={link("/privacy")}>{t("login.privacy_link")}</a>.</p>
     </div>
   </section>
 </Base>

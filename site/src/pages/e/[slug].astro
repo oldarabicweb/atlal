@@ -1,22 +1,29 @@
 ---
+import { useI18n, type Msg } from "../../i18n";
 import Base from "../../layouts/Base.astro";
-import { getEntry } from "../../lib/db";
+import { getEntry, getEntryText, type EntryFull } from "../../lib/db";
+import { isLatinName } from "../../lib/translation";
+import { alternates } from "../../lib/lang";
 import { canReview } from "../../lib/auth";
-import { years, num, STATUS_AR, RELATION_AR, LANG_NAMES, fileUrl, relTime, safeLink } from "../../lib/format";
+import { years, statusLabel, relationLabel, langName, fileUrl, relTime, safeLink, pick } from "../../lib/format";
 import { renderMarkdown } from "../../lib/markdown";
 import { cachePage, entryTag } from "../../lib/cache";
 import { canSubmit } from "../../lib/auth";
-import { addMemory, addPublicScreenshot, suggestEdit, entrySubmitter } from "../../lib/contrib";
+import { addMemory, addPublicScreenshot, suggestEdit, submitTranslation, entrySubmitter } from "../../lib/contrib";
 import WebpUpload from "../../components/WebpUpload.astro";
 
+const { t, tm, tn, lang, link, num } = useI18n(Astro.locals);
+
 const reviewer = canReview(Astro.locals.user);
-const e = await getEntry({ slug: Astro.params.slug! }, { includeDraft: reviewer });
+const e = await getEntry({ slug: Astro.params.slug! }, { includeDraft: reviewer, lang });
 if (!e) return new Response(null, { status: 404 });
 const user = Astro.locals.user;
-let errors: string[] = [];
+let errors: Msg[] = [];
 let openForm = "";
 let memoryDraft = "";
 let editDraft = "";
+const enText = e.state === "published" ? await getEntryText(e.id, "en") : null;
+let trDraft = { name: enText?.name ?? "", summary: enText?.summary ?? "", story_md: enText?.story_md ?? "" };
 if (Astro.request.method === "POST" && e.state === "published") {
   const f = await Astro.request.formData();
   const action = String(f.get("action") ?? "");
@@ -35,72 +42,91 @@ if (Astro.request.method === "POST" && e.state === "published") {
   } else if (action === "edit") {
     editDraft = String(f.get("note") ?? "");
     r = await suggestEdit(user, e.id, editDraft);
+  } else if (action === "translate") {
+    trDraft = { name: String(f.get("name") ?? ""), summary: String(f.get("summary") ?? ""), story_md: String(f.get("story_md") ?? "") };
+    r = await submitTranslation(user, e.id, String(f.get("lang") ?? ""), trDraft);
   }
-  if (r?.ok) return Astro.redirect(`/e/${e.slug}?sent=${action}#contribute`);
+  if (r?.ok) return Astro.redirect(link(`/e/${e.slug}?sent=${action}#contribute`));
   if (r && !r.ok) errors = r.errors;
 }
 const sent = Astro.url.searchParams.get("sent");
 const submitter = await entrySubmitter(e.id);
 if (Astro.request.method === "GET") cachePage(Astro, [entryTag(e.slug)]);
-const loginHref = `/login?next=${encodeURIComponent(`/e/${e.slug}#contribute`)}`;
+const FORMS = ["memory", "screenshot", "edit", "translate"];
+const asked = Astro.url.searchParams.get("form") ?? "";
+const wantForm = FORMS.includes(asked) ? asked : "";
+if (!openForm) openForm = wantForm || (lang !== "ar" && !e.display.translated ? "translate" : "memory");
+const formHref = (form: string) => `${link(`/e/${e.slug}`)}?form=${form}#${form === "translate" ? "translate" : "contribute"}`;
+const loginHref = `${link("/login")}?next=${encodeURIComponent(wantForm ? formHref(wantForm) : link(`/e/${e.slug}#contribute`))}`;
 
 const by = (k: string) => e.terms.filter((t) => t.kind === k);
 const fields = by("field");
 const countries = by("country");
 const platforms = by("platform");
 const crumbs = e.subsection
-  ? [{ label: e.subsection.section_name }, { href: `/s/${e.subsection.slug}`, label: e.subsection.name_ar }, { label: e.name_ar }]
-  : [{ label: e.name_ar }];
+  ? [{ label: pick(lang, e.subsection.section_name, e.subsection.section_name_en) }, { href: `/s/${e.subsection.slug}`, label: pick(lang, e.subsection.name_ar, e.subsection.name_en) }, { label: e.display.name }]
+  : [{ label: e.display.name }];
 const archiveLabel = (a: { label: string; captured_at: string }) =>
-  a.label === "first" ? `أول لقطة (${num(a.captured_at.slice(0, 4))})` : a.label === "last" ? `آخر لقطة (${num(a.captured_at.slice(0, 4))})` : `لقطة ${num(a.captured_at.slice(0, 4))}`;
+  t(a.label === "first" ? "entry.archive.first" : a.label === "last" ? "entry.archive.last" : "entry.archive.year", { year: num(a.captured_at.slice(0, 4)) });
+const mark = (l: string) => (l === "" ? { dir: "auto" } : l === lang ? {} : { lang: l, dir: l === "ar" ? "rtl" : "ltr" });
+const nameMark = mark(e.display.name_lang === "ar" && isLatinName(e.display.name) ? "" : e.display.name_lang);
+const textMark = mark(e.display.lang === "ar" && isLatinName(e.name_ar) ? "" : e.display.lang);
+const relName = (r: EntryFull["relations"][number]) => (lang === "ar" ? r.name_ar : r.name_en || r.name_latin || r.name_ar);
+const relMark = (r: EntryFull["relations"][number]) => mark(lang === "ar" ? "ar" : r.name_en ? lang : r.name_latin ? "" : "ar");
 const domains = e.urls.map((u) => u.domain);
 const allSnaps = domains[0] ? `https://web.archive.org/web/*/${domains[0]}*` : null;
 ---
-<Base title={e.name_ar} description={e.summary || undefined} crumbs={crumbs} noindex={e.state !== "published"}>
+<Base title={e.display.name} description={e.display.summary || undefined} crumbs={crumbs} noindex={e.state !== "published"}>
   {e.state !== "published" && (
-    <div class="notice">هذه مسودة لم تنشر بعد. <a href={`/admin/e/${e.id}`}>راجعها وانشرها</a></div>
+    <div class="notice">{t("entry.draft_notice")} <a href={link(`/admin/e/${e.id}`)}>{t("entry.review_it")}</a></div>
   )}
   <article class="box">
-    <div class="box-head"><span>{e.name_ar}{e.name_latin && <span dir="ltr"> ({e.name_latin})</span>}</span><small>المدخل الأصلي</small></div>
+    <div class="box-head"><span><span {...nameMark}>{e.display.name}</span>{e.name_latin && e.name_latin !== e.display.name && <> <span dir="ltr">({e.name_latin})</span></>}</span><small>{t("entry.original")}</small></div>
     <div class="post">
       <div class="who">
-        <b>أطلال</b>
-        <span class="rank">فريق الأطلال</span><br />
-        {submitter && <>اقترحه: {submitter.name}<br /></>}
-        {e.published_at ? <>نشر {relTime(e.published_at)}</> : <>مسودة</>}<br />
-        آخر تحديث: {num(e.updated_at.slice(0, 10))}<br />
-        المراجعة رقم {num(e.rev)}
-        {reviewer && <><br /><a href={`/admin/e/${e.id}`}>تعديل</a></>}
+        <b>{t("site.name")}</b>
+        <span class="rank">{t("post.team")}</span><br />
+        {submitter && <>{t("entry.suggested_by", { name: `\u2068${submitter.name}\u2069` })}<br /></>}
+        {e.published_at ? t("entry.published", { when: relTime(e.published_at, lang) }) : t("post.draft")}<br />
+        {t("entry.updated", { date: num(e.updated_at.slice(0, 10)) })}<br />
+        {t("entry.rev", { n: num(e.rev) })}
+        {reviewer && <><br /><a href={link(`/admin/e/${e.id}`)}>{t("post.edit")}</a></>}
       </div>
       <div class="body">
-        <h1 class="entry-title">{e.name_ar}</h1>
-        {e.name_latin && <div class="entry-latin">{e.name_latin}</div>}
+        <h1 class="entry-title" {...nameMark}>{e.display.name}</h1>
+        {lang !== "ar" && e.name_ar !== e.display.name && <div class="entry-original" lang="ar" dir="rtl">{e.name_ar}</div>}
+        {e.name_latin && e.name_latin !== e.display.name && <div class="entry-latin">{e.name_latin}</div>}
+        {!e.display.translated && <div class="notice">{t("entry.not_translated")} <a href={formHref("translate")}>{t("entry.help_translate")}</a></div>}
+        {lang === "ar" && isLatinName(e.name_ar) && <div class="notice">{t("entry.needs_arabic")} <a href={formHref("edit")}>{t("entry.needs_arabic_link")}</a></div>}
+        {e.display.translated && e.display.stale && <div class="notice">{t("entry.stale")} <a href={alternates(Astro.locals.path).ar}>{t("entry.see_original")}</a></div>}
         <dl class="facts">
-          {e.type && <><dt>النوع</dt><dd><a href={`/browse/type/${e.type.slug}`}>{e.type.name_ar}</a></dd></>}
-          {fields.length > 0 && <><dt>المجال</dt><dd>{fields.map((t) => <a href={`/browse/field/${t.slug}`}>{t.name_ar}</a>)}</dd></>}
-          {countries.length > 0 && <><dt>البلد</dt><dd>{countries.map((t) => <a href={`/browse/country/${t.slug}`}>{t.name_ar}</a>)}</dd></>}
-          <dt>سنوات النشاط</dt><dd>{years(e)}</dd>
-          {platforms.length > 0 && <><dt>المنصة</dt><dd>{platforms.map((t) => <a href={`/browse/platform/${t.slug}`}>{t.name_ar}</a>)}</dd></>}
-          <dt>الحالة</dt><dd>{STATUS_AR[e.status]}</dd>
-          {e.urls.length > 0 && <><dt>العنوان الأصلي</dt><dd class="ltr" style="text-align:right">{e.urls.map((u) => <span dir="ltr">{u.url} </span>)}</dd></>}
+          {e.type && <><dt>{t("entries.col.type")}</dt><dd><a href={link(`/browse/type/${e.type.slug}`)}>{pick(lang, e.type.name_ar, e.type.name_en)}</a></dd></>}
+          {fields.length > 0 && <><dt>{t("filters.field")}</dt><dd>{fields.map((x) => <a href={link(`/browse/field/${x.slug}`)}>{pick(lang, x.name_ar, x.name_en)}</a>)}</dd></>}
+          {countries.length > 0 && <><dt>{t("entries.col.country")}</dt><dd>{countries.map((x) => <a href={link(`/browse/country/${x.slug}`)}>{pick(lang, x.name_ar, x.name_en)}</a>)}</dd></>}
+          <dt>{t("entry.years")}</dt><dd>{years(e, lang)}</dd>
+          {platforms.length > 0 && <><dt>{t("entries.col.platform")}</dt><dd>{platforms.map((x) => <a href={link(`/browse/platform/${x.slug}`)}>{pick(lang, x.name_ar, x.name_en)}</a>)}</dd></>}
+          <dt>{t("entries.col.status")}</dt><dd>{statusLabel(e.status, lang)}</dd>
+          {e.urls.length > 0 && <><dt>{t("entry.url")}</dt><dd class="ltr-start">{e.urls.map((u) => <span dir="ltr">{u.url} </span>)}</dd></>}
           {(e.archive.length > 0 || allSnaps) && (
-            <><dt>الأرشيف</dt><dd>
+            <><dt>{t("entry.archive")}</dt><dd>
               {e.archive.filter((a) => a.label !== "year" && safeLink(a.url)).map((a) => <a href={safeLink(a.url)} rel="nofollow noopener" target="_blank">{archiveLabel(a)}</a>)}
-              {allSnaps && <a href={allSnaps} rel="nofollow noopener" target="_blank">كل اللقطات</a>}
+              {allSnaps && <a href={allSnaps} rel="nofollow noopener" target="_blank">{t("entry.archive.all")}</a>}
             </dd></>
           )}
         </dl>
-        {e.summary && <p class="summary">{e.summary}</p>}
-        {e.story_md && <div class="story" set:html={renderMarkdown(e.story_md)} />}
+        <div {...textMark}>
+          {e.display.summary && <p class="summary">{e.display.summary}</p>}
+          {e.display.story_md && <div class="story" set:html={renderMarkdown(e.display.story_md)} />}
+        </div>
 
         {e.screenshots.length > 0 && (
           <div class="shots">
             {e.screenshots.map((s) => (
               <figure class="shot" style="margin:0">
-                <a href={fileUrl(s.r2_key)} target="_blank"><img src={fileUrl(s.r2_key)} alt={s.caption || `لقطة من ${e.name_ar}`} loading="lazy" /></a>
-                <figcaption>
-                  {s.caption || (s.year ? `لقطة ${num(s.year)}` : "لقطة شاشة")}
-                  {safeLink(s.source_url) && <> · <a href={safeLink(s.source_url)} rel="nofollow noopener" target="_blank">المصدر</a></>}
+                <a href={fileUrl(s.r2_key)} target="_blank"><img src={fileUrl(s.r2_key)} alt={s.caption || t("entry.shot_alt", { name: e.display.name })} loading="lazy" /></a>
+                <figcaption dir="auto">
+                  {s.caption || (s.year ? t("entry.shot_year", { year: num(s.year) }) : t("entry.shot"))}
+                  {safeLink(s.source_url) && <> · <a href={safeLink(s.source_url)} rel="nofollow noopener" target="_blank">{t("entry.source")}</a></>}
                 </figcaption>
               </figure>
             ))}
@@ -108,7 +134,7 @@ const allSnaps = domains[0] ? `https://web.archive.org/web/*/${domains[0]}*` : n
         )}
 
         {e.archive.filter((a) => a.label === "year").length > 0 && (
-          <div class="t-desc" style="margin-top:6px">لقطات حسب السنة:
+          <div class="t-desc" style="margin-top:6px">{t("entry.by_year")}
             {e.archive.filter((a) => a.label === "year" && safeLink(a.url)).map((a) => <> <a href={safeLink(a.url)} rel="nofollow noopener" target="_blank">{num(a.captured_at.slice(0, 4))}</a></>)}
           </div>
         )}
@@ -116,41 +142,41 @@ const allSnaps = domains[0] ? `https://web.archive.org/web/*/${domains[0]}*` : n
         {e.relations.length > 0 && (
           <div style="margin-top:12px">
             {e.relations.map((r) => (
-              <div>{RELATION_AR[r.kind]?.[r.direction === "out" ? 0 : 1] ?? "مرتبط بـ"}: <a href={`/e/${r.slug}`}>{r.name_ar}</a></div>
+              <div>{relationLabel(r.kind, r.direction, lang)}: <a href={link(`/e/${r.slug}`)} {...relMark(r)}>{relName(r)}</a></div>
             ))}
           </div>
         )}
 
         {e.sources.length > 0 && (
           <div style="margin-top:12px;font-size:12px">
-            <b>المصادر:</b>
-            <ol style="margin:4px 0;padding-right:20px">
-              {e.sources.map((s) => <li>{safeLink(s.url) ? <a href={safeLink(s.url)} rel="nofollow noopener" target="_blank">{s.text || s.url}</a> : s.text || s.url}</li>)}
+            <b>{t("entry.sources")}</b>
+            <ol style="margin:4px 0;padding-inline-start:20px">
+              {e.sources.map((s) => <li dir="auto">{safeLink(s.url) ? <a href={safeLink(s.url)} rel="nofollow noopener" target="_blank">{s.text || s.url}</a> : s.text || s.url}</li>)}
             </ol>
           </div>
         )}
 
         <div class="langs">
-          اللغات:
-          {e.languages.length === 0 && <span>العربية (الأصل)</span>}
+          {t("entry.languages")}{" "}
+          {e.languages.length === 0 && <span>{langName("ar")} {t("entry.lang.original")}</span>}
           {e.languages.map((l) => (
-            <span class={l.stale ? "stale" : ""}>{LANG_NAMES[l.lang] ?? l.lang}{l.lang === "ar" ? " (الأصل)" : ""}{l.stale ? " (بحاجة لتحديث)" : ""}</span>
+            <span class={l.stale ? "stale" : ""}>{langName(l.lang)}{l.lang === "ar" ? ` ${t("entry.lang.original")}` : ""}{l.stale ? ` ${t("entry.lang.stale")}` : ""}</span>
           ))}
-          <span class="t-desc">· الترجمة متاحة قريبا</span>
+          {e.state === "published" && <span class="t-desc">· <a href={formHref("translate")}>{t("entry.translate_link")}</a></span>}
         </div>
       </div>
     </div>
   </article>
 
   <section class="box">
-    <div class="box-head soft"><span>ذكريات</span><small>{num(e.memories.length)} ذكرى</small></div>
+    <div class="box-head soft"><span>{t("entry.memories")}</span><small>{tn("entry.memories.count", e.memories.length)}</small></div>
     {e.memories.length === 0 ? (
-      <div class="empty">لا توجد ذكريات بعد. هل كنت هناك؟ احك لنا ذكراك.</div>
+      <div class="empty">{t("entry.memories.none")}</div>
     ) : (
       e.memories.map((m) => (
         <div class="post" style="border-bottom:1px solid var(--line-soft)">
-          <div class="who"><b>{m.author_name || "زائر"}</b></div>
-          <div class="body"><div class="when">{relTime(m.created_at)}</div><div style="white-space:pre-wrap">{m.body}</div></div>
+          <div class="who"><b dir="auto">{m.author_name || t("user.guest_name")}</b></div>
+          <div class="body"><div class="when">{relTime(m.created_at, lang)}</div><div style="white-space:pre-wrap" dir="auto">{m.body}</div></div>
         </div>
       ))
     )}
@@ -158,44 +184,72 @@ const allSnaps = domains[0] ? `https://web.archive.org/web/*/${domains[0]}*` : n
 
   {e.state === "published" && (
     <section class="box contrib-forms" id="contribute">
-      <div class="box-head soft"><span>ساهم في هذا المدخل</span></div>
-      {sent && <div class="notice ok" style="margin:10px 12px">شكرا لك. وصلت مساهمتك وستظهر بعد مراجعتها. تابعها من <a href="/me">مساهماتي</a>.</div>}
-      {errors.length > 0 && <div class="notice bad" style="margin:10px 12px">{errors.map((x) => <div>{x}</div>)}</div>}
+      <div class="box-head soft"><span>{t("entry.contribute")}</span></div>
+      {sent && <div class="notice ok" style="margin:10px 12px">{t("entry.sent_pre")} <a href={link("/me")}>{t("me.title")}</a>.</div>}
+      {errors.length > 0 && <div class="notice bad" style="margin:10px 12px">{errors.map((x) => <div>{tm(x)}</div>)}</div>}
       {!user ? (
-        <div class="empty"><a href={loginHref}>سجل الدخول</a> لتضيف ذكراك أو لقطة شاشة أو تصحيحا.</div>
+        <div class="empty" id="translate"><a href={loginHref}>{t("user.login")}</a> {t("entry.login_to")}</div>
       ) : !canSubmit(user) ? (
-        <div class="empty">حسابك موقوف عن المساهمة.</div>
+        <div class="empty" id="translate">{t("contrib.blocked")}</div>
       ) : (
         <>
-          <details open={openForm === "memory" || openForm === ""}>
-            <summary>أضف ذكرى</summary>
+          <details open={openForm === "memory"}>
+            <summary>{t("entry.form.memory")}</summary>
             <form class="edit" method="post">
               <input type="hidden" name="action" value="memory" />
-              <textarea name="body" required minlength="20" maxlength="5000" placeholder={`هل كنت عضوا في ${e.name_ar}؟ ماذا تتذكر منه؟`}>{memoryDraft}</textarea>
-              <p class="t-desc">تنشر ذكراك باسمك ({user.name}) بعد المراجعة. لا تكتب بيانات شخصية لأحد.</p>
-              <p><button class="btn primary" type="submit">أرسل الذكرى</button></p>
+              <textarea name="body" required minlength="20" maxlength="5000" placeholder={t("entry.form.memory_hint", { name: e.display.name })}>{memoryDraft}</textarea>
+              <p class="t-desc">{t("entry.form.memory_note", { name: `\u2068${user.name}\u2069` })}</p>
+              <p><button class="btn primary" type="submit">{t("entry.form.memory_send")}</button></p>
             </form>
           </details>
           <details open={openForm === "screenshot"}>
-            <summary>أضف لقطة شاشة</summary>
+            <summary>{t("entry.form.shot")}</summary>
             <form class="edit" method="post" enctype="multipart/form-data" data-webp>
               <input type="hidden" name="action" value="screenshot" />
               <div class="row">
-                <div><label>الصورة (تصغر تلقائيا، ٢ م.ب كحد أقصى)</label><input type="file" name="file" accept="image/*" required /></div>
-                <div><label>وصف قصير</label><input type="text" name="caption" maxlength="300" /></div>
-                <div><label>السنة</label><input type="number" name="year" min="1980" max="2030" /></div>
-                <div><label>رابط المصدر إن وجد</label><input type="url" name="source_url" dir="ltr" /></div>
+                <div><label>{t("entry.form.shot_file")}</label><input type="file" name="file" accept="image/*" required /></div>
+                <div><label>{t("entry.form.shot_caption")}</label><input type="text" name="caption" maxlength="300" /></div>
+                <div><label>{t("entry.form.shot_year")}</label><input type="number" name="year" min="1980" max="2030" /></div>
+                <div><label>{t("entry.form.shot_source")}</label><input type="url" name="source_url" dir="ltr" /></div>
               </div>
-              <p class="t-desc">ارفع فقط لقطات التقطتها بنفسك أو من أرشيف الإنترنت.</p>
-              <p><button class="btn primary" type="submit">أرسل اللقطة</button></p>
+              <p class="t-desc">{t("entry.form.shot_note")}</p>
+              <p><button class="btn primary" type="submit">{t("entry.form.shot_send")}</button></p>
             </form>
           </details>
           <details open={openForm === "edit"}>
-            <summary>اقترح تصحيحا أو إضافة</summary>
+            <summary>{t("entry.form.edit")}</summary>
             <form class="edit" method="post">
               <input type="hidden" name="action" value="edit" />
-              <textarea name="note" required minlength="10" maxlength="3000" placeholder="ما الخطأ؟ وما الصحيح؟ أضف مصدرا إن أمكن.">{editDraft}</textarea>
-              <p><button class="btn primary" type="submit">أرسل التصحيح</button></p>
+              <textarea name="note" required minlength="10" maxlength="3000" placeholder={t("entry.form.edit_hint")}>{editDraft}</textarea>
+              <p><button class="btn primary" type="submit">{t("entry.form.edit_send")}</button></p>
+            </form>
+          </details>
+          <details open={openForm === "translate"} id="translate">
+            <summary>{t("translate.title")}</summary>
+            <form class="edit" method="post">
+              <input type="hidden" name="action" value="translate" />
+              <input type="hidden" name="lang" value="en" />
+              <p class="t-desc">{t(enText ? "translate.update_intro" : "translate.intro")}</p>
+              {enText && enText.source_rev < e.rev && <div class="notice">{t("translate.stale")}</div>}
+              <div class="tr-grid">
+                <div>
+                  <label>{t("translate.source")}</label>
+                  <div class="tr-src" lang="ar" dir="rtl">
+                    <b>{e.name_ar}</b>
+                    {e.summary && <p>{e.summary}</p>}
+                    {e.story_md && <div class="story" set:html={renderMarkdown(e.story_md)} />}
+                  </div>
+                </div>
+                <div lang="en" dir="ltr">
+                  <label>{t("translate.name")}</label>
+                  <input type="text" name="name" required minlength="2" maxlength="200" value={trDraft.name} placeholder={e.name_latin || undefined} />
+                  <label>{t("translate.summary")}</label>
+                  <textarea name="summary" required minlength="10" maxlength="1000">{trDraft.summary}</textarea>
+                  <label>{t("translate.story")}</label>
+                  <textarea name="story_md" maxlength="20000" rows="10">{trDraft.story_md}</textarea>
+                </div>
+              </div>
+              <p><button class="btn primary" type="submit">{t("translate.send")}</button></p>
             </form>
           </details>
         </>

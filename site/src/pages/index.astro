@@ -4,19 +4,21 @@ import EntryTable from "../components/EntryTable.astro";
 import Icon from "../components/Icon.astro";
 import { getSections, getStats, latestEntries } from "../lib/db";
 import { listPosts, getChrome, teamGroups } from "../lib/portal";
-import { num, relTime } from "../lib/format";
+import { relTime, pick } from "../lib/format";
 import { cachePage } from "../lib/cache";
-import { t } from "../i18n";
+import { useI18n } from "../i18n";
 import { canReview } from "../lib/auth";
+
+const { t, lang, link, num } = useI18n(Astro.locals);
 
 const [sections, stats, latest, announcements, blog, chrome, groups] = await Promise.all([
   getSections(),
   getStats(),
-  latestEntries(8),
+  latestEntries(8, lang),
   listPosts({ kind: "announcement", limit: 5 }),
   listPosts({ kind: "blog", limit: 5 }),
   getChrome(),
-  teamGroups(),
+  teamGroups(lang),
 ]);
 cachePage(Astro, []);
 const teamMini = groups.flatMap(([, label, cards]) => cards.map((c) => ({ name: c.name, role: c.role || label }))).slice(0, 8);
@@ -26,27 +28,27 @@ const { settings } = chrome;
   <div class="portal">
     <aside>
       <section class="box">
-        <div class="box-head"><span>{t("posts.announcements")}</span><small><a href="/blog?kind=announcement">{t("posts.all_announcements")}</a></small></div>
+        <div class="box-head"><span>{t("posts.announcements")}</span><small><a href={link("/blog?kind=announcement")}>{t("posts.all_announcements")}</a></small></div>
         <div class="box-body">
           {announcements.items.length === 0 && <div class="t-desc">{t("posts.none")}</div>}
           {announcements.items.map((p) => (
             <div class="post-item">
-              <a class="t" href={`/posts/${p.slug}`}>{p.title}</a>{p.pinned ? <span class="tag" style="margin-right:4px">{t("posts.pinned")}</span> : null}
-              <div class="d">{relTime(p.published_at)}</div>
-              {p.summary && <p>{p.summary}</p>}
+              <a class="t" href={link(`/posts/${p.slug}`)} dir="auto">{p.title}</a>{p.pinned ? <span class="tag" style="margin-inline-start:4px">{t("posts.pinned")}</span> : null}
+              <div class="d">{relTime(p.published_at, lang)}</div>
+              {p.summary && <p dir="auto">{p.summary}</p>}
             </div>
           ))}
         </div>
       </section>
       <section class="box">
-        <div class="box-head soft"><span>{t("posts.blog")}</span><small><a href="/blog">{t("posts.all_blog")}</a></small></div>
+        <div class="box-head soft"><span>{t("posts.blog")}</span><small><a href={link("/blog")}>{t("posts.all_blog")}</a></small></div>
         <div class="box-body">
           {blog.items.length === 0 && <div class="t-desc">{t("posts.none")}</div>}
           {blog.items.map((p) => (
             <div class="post-item">
-              <a class="t" href={`/posts/${p.slug}`}>{p.title}</a>
-              <div class="d">{p.author_name ? `${p.author_name} · ` : ""}{relTime(p.published_at)}</div>
-              {p.summary && <p>{p.summary}</p>}
+              <a class="t" href={link(`/posts/${p.slug}`)} dir="auto">{p.title}</a>
+              <div class="d">{p.author_name ? `${p.author_name} · ` : ""}{relTime(p.published_at, lang)}</div>
+              {p.summary && <p dir="auto">{p.summary}</p>}
             </div>
           ))}
         </div>
@@ -56,25 +58,25 @@ const { settings } = chrome;
     <div class="col-main">
       {sections.map((s) => (
         <section class="box">
-          <div class="box-head"><span>{s.name_ar}</span></div>
+          <div class="box-head"><span>{pick(lang, s.name_ar, s.name_en)}</span></div>
           <table class="grid stack">
             <thead>
-              <tr><th></th><th>القسم</th><th style="text-align:center">المدخلات</th><th>آخر إضافة</th></tr>
+              <tr><th></th><th>{t("sections.col.section")}</th><th style="text-align:center">{t("sections.col.entries")}</th><th>{t("sections.col.latest")}</th></tr>
             </thead>
             <tbody>
               {s.subsections.map((sub) => (
                 <tr>
                   <td class="ic"><span class="icon" style={`background:${sub.color}`}>{sub.icon}</span></td>
                   <td>
-                    <a class="t-title" href={`/s/${sub.slug}`}>{sub.name_ar}</a>
-                    <div class="t-desc">{sub.description_ar}</div>
+                    <a class="t-title" href={link(`/s/${sub.slug}`)}>{pick(lang, sub.name_ar, sub.name_en)}</a>
+                    <div class="t-desc">{pick(lang, sub.description_ar, sub.description_en)}</div>
                   </td>
                   <td class="num">{num(sub.count)}</td>
                   <td class="side">
                     {sub.latest_slug ? (
-                      <><a href={`/e/${sub.latest_slug}`}>{sub.latest_name}</a><br />{relTime(sub.latest_at)}</>
+                      <><a href={link(`/e/${sub.latest_slug}`)} lang={lang === "en" && (sub.latest_en || sub.latest_latin) ? undefined : "ar"}>{lang === "en" ? sub.latest_en || sub.latest_latin || sub.latest_name : sub.latest_name}</a><br />{relTime(sub.latest_at, lang)}</>
                     ) : (
-                      <span>لا يوجد بعد</span>
+                      <span>{t("sections.none_yet")}</span>
                     )}
                   </td>
                 </tr>
@@ -84,7 +86,7 @@ const { settings } = chrome;
         </section>
       ))}
       <section class="box">
-        <div class="box-head soft"><span>أحدث المدخلات</span><small><a href="/search?sort=recent">عرض الكل</a></small></div>
+        <div class="box-head soft"><span>{t("latest.entries")}</span><small><a href={link("/search?sort=recent")}>{t("latest.all")}</a></small></div>
         <EntryTable items={latest} emptyText={t("latest.none")} />
       </section>
     </div>
@@ -112,14 +114,14 @@ const { settings } = chrome;
           {t("stats.screenshots")}: <b>{num(stats.screenshots)}</b><br />
           {t("stats.memories")}: <b>{num(stats.memories)}</b><br />
           {t("stats.translations")}: <b>{num(stats.translations)}</b>
-          {canReview(Astro.locals.user) && <><br />{t("stats.pending")}: <b><a href="/admin">{num(stats.pending)}</a></b></>}
+          {canReview(Astro.locals.user) && <><br />{t("stats.pending")}: <b><a href={link("/admin")}>{num(stats.pending)}</a></b></>}
         </div>
       </section>
       <section class="box">
-        <div class="box-head soft"><span>{t("team.title")}</span><small><a href="/team">{t("team.all")}</a></small></div>
+        <div class="box-head soft"><span>{t("team.title")}</span><small><a href={link("/team")}>{t("team.all")}</a></small></div>
         <div class="box-body">
           {teamMini.length === 0 ? <div class="t-desc">{t("posts.none")}</div> : (
-            <ul class="side-list team-mini">{teamMini.map((m) => <li><span>{m.name}</span><span class="r">{m.role}</span></li>)}</ul>
+            <ul class="side-list team-mini">{teamMini.map((m) => <li><span dir="auto">{m.name}</span><span class="r" dir="auto">{m.role}</span></li>)}</ul>
           )}
         </div>
       </section>

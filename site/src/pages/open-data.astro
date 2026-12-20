@@ -1,20 +1,23 @@
 ---
+import { useI18n } from "../i18n";
 import Base from "../layouts/Base.astro";
 import { headFile } from "../lib/files";
 import { EXPORT_KEY } from "../lib/export";
-import { num } from "../lib/format";
+
+const { t, link, num } = useI18n(Astro.locals);
+
 
 const head = await headFile(EXPORT_KEY);
 ---
-<Base title="البيانات المفتوحة" crumbs={[{ label: "البيانات المفتوحة" }]}>
+<Base title={t("opendata.title")} crumbs={[{ label: t("opendata.title") }]}>
   <section class="box">
-    <div class="box-head"><span>البيانات المفتوحة</span></div>
+    <div class="box-head"><span>{t("opendata.title")}</span></div>
     <div class="box-body" style="font-size:14px;line-height:1.9">
-      <p>محتوى أطلال المنشور كله متاح للتحميل كملف JSON واحد، يحدث تلقائيا كل ليلة، بترخيص CC BY-SA 4.0. يضم المدخلات وترجماتها والتصنيفات والروابط والذكريات وبيانات لقطات الشاشة (دون الصور نفسها).</p>
+      <p>{t("opendata.body")}</p>
       {head ? (
-        <p><a class="btn primary" href="/open-data.json">تحميل البيانات</a> <span class="t-desc">آخر تحديث: {num(head.uploaded.toISOString().slice(0, 10))} · الحجم: {num(Math.ceil(head.size / 1024))} ك.ب</span></p>
+        <p><a class="btn primary" href={link("/open-data.json")}>{t("opendata.download")}</a> <span class="t-desc">{t("opendata.meta", { date: num(head.uploaded.toISOString().slice(0, 10)), size: num(Math.ceil(head.size / 1024)) })}</span></p>
       ) : (
-        <p class="t-desc">لم يصدر أول ملف بعد.</p>
+        <p class="t-desc">{t("opendata.none")}</p>
       )}
     </div>
   </section>

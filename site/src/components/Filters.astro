@@ -1,6 +1,7 @@
 ---
 import type { Term } from "../lib/db";
-import { STATUS_AR } from "../lib/format";
+import { STATUSES, statusLabel, pick } from "../lib/format";
+import { useI18n } from "../i18n";
 
 interface Props {
   terms: Term[];
@@ -9,12 +10,14 @@ interface Props {
   keepQ?: boolean;
 }
 const { terms, values, hide = [], keepQ = false } = Astro.props;
+const { t, lang, link } = useI18n(Astro.locals);
 const groups: [string, string][] = [
-  ["type", "النوع"],
-  ["field", "المجال"],
-  ["country", "البلد"],
-  ["platform", "المنصة"],
+  ["type", t("entries.col.type")],
+  ["field", t("filters.field")],
+  ["country", t("entries.col.country")],
+  ["platform", t("entries.col.platform")],
 ];
+const here = Astro.locals.path.split("?")[0];
 ---
 <form class="filters" method="get">
   {keepQ && <input type="hidden" name="q" value={values.q ?? ""} />}
@@ -22,28 +25,28 @@ const groups: [string, string][] = [
     <label>
       {label}
       <select name={k}>
-        <option value="">الكل</option>
-        {terms.filter((t) => t.kind === k).map((t) => <option value={t.slug} selected={values[k] === t.slug}>{t.name_ar}</option>)}
+        <option value="">{t("filters.all")}</option>
+        {terms.filter((x) => x.kind === k).map((x) => <option value={x.slug} selected={values[k] === x.slug}>{pick(lang, x.name_ar, x.name_en)}</option>)}
       </select>
     </label>
   ))}
   <label>
-    الحالة
+    {t("entries.col.status")}
     <select name="status">
-      <option value="">الكل</option>
-      {Object.entries(STATUS_AR).map(([k, v]) => <option value={k} selected={values.status === k}>{v}</option>)}
+      <option value="">{t("filters.all")}</option>
+      {STATUSES.map((k) => <option value={k} selected={values.status === k}>{statusLabel(k, lang)}</option>)}
     </select>
   </label>
-  <label>من سنة<input type="number" name="from" min="1980" max="2030" value={values.from ?? ""} /></label>
-  <label>إلى سنة<input type="number" name="to" min="1980" max="2030" value={values.to ?? ""} /></label>
+  <label>{t("filters.from")}<input type="number" name="from" min="1980" max="2030" value={values.from ?? ""} /></label>
+  <label>{t("filters.to")}<input type="number" name="to" min="1980" max="2030" value={values.to ?? ""} /></label>
   <label>
-    الترتيب
+    {t("filters.sort")}
     <select name="sort">
-      <option value="name" selected={values.sort === "name" || !values.sort}>الاسم</option>
-      <option value="year" selected={values.sort === "year"}>سنة البداية</option>
-      <option value="recent" selected={values.sort === "recent"}>الأحدث إضافة</option>
+      <option value="name" selected={values.sort === "name" || !values.sort}>{t("filters.sort.name")}</option>
+      <option value="year" selected={values.sort === "year"}>{t("filters.sort.year")}</option>
+      <option value="recent" selected={values.sort === "recent"}>{t("filters.sort.recent")}</option>
     </select>
   </label>
-  <button class="btn" type="submit">تصفية</button>
-  <a class="btn" href={Astro.url.pathname + (keepQ && values.q ? `?q=${encodeURIComponent(values.q)}` : "")}>مسح</a>
+  <button class="btn" type="submit">{t("filters.apply")}</button>
+  <a class="btn" href={link(here + (keepQ && values.q ? `?q=${encodeURIComponent(values.q)}` : ""))}>{t("filters.clear")}</a>
 </form>

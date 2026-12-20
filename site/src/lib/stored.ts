@@ -1,0 +1,30 @@
+export const STORED = {
+  formerMember: "عضو سابق",
+  blockedNote: "حساب موقوف",
+  deletedNote: "حذف صاحبها حسابه",
+  publicSuggestion: "اقتراح من زائر",
+  publicTranslation: "ترجمة من زائر",
+};
+
+export const RESERVED_NAMES = [
+  "أطلال",
+  "اطلال",
+  "فريق أطلال",
+  "فريق الأطلال",
+  "الإدارة",
+  "مدير",
+  "المدير",
+  "مشرف",
+  "زائر",
+  "عضو",
+  "عضو سابق",
+  "admin",
+  "administrator",
+  "moderator",
+  "reviewer",
+  "atlal",
+  "atlal team",
+  "guest",
+  "member",
+  "former member",
+];

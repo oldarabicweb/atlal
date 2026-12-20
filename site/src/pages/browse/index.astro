@@ -1,19 +1,23 @@
 ---
+import { pick } from "../../lib/format";
+import { useI18n } from "../../i18n";
 import Base from "../../layouts/Base.astro";
 import { getTermsWithCounts } from "../../lib/db";
-import { num } from "../../lib/format";
+
 import { cachePage } from "../../lib/cache";
 
+const { t, lang, link, num } = useI18n(Astro.locals);
+
 const kinds: [string, string][] = [
-  ["type", "حسب النوع"],
-  ["field", "حسب المجال"],
-  ["country", "حسب البلد"],
-  ["platform", "حسب المنصة"],
+  ["type", t("browse.by.type")],
+  ["field", t("browse.by.field")],
+  ["country", t("browse.by.country")],
+  ["platform", t("browse.by.platform")],
 ];
 const lists = await Promise.all(kinds.map(([k]) => getTermsWithCounts(k)));
 cachePage(Astro, []);
 ---
-<Base title="التصنيفات" active="browse" crumbs={[{ label: "التصنيفات" }]}>
+<Base title={t("nav.browse")} active="browse" crumbs={[{ label: t("nav.browse") }]}>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px">
     {kinds.map(([k, label], i) => (
       <section class="box" style="margin:0">
@@ -21,7 +25,7 @@ cachePage(Astro, []);
         <div class="box-body">
           <ul class="side-list">
             {lists[i].map((t) => (
-              <li><a href={`/browse/${k}/${t.slug}`}>{t.name_ar}</a><span class="n">{num(t.count)}</span></li>
+              <li><a href={link(`/browse/${k}/${t.slug}`)}>{pick(lang, t.name_ar, t.name_en)}</a><span class="n">{num(t.count)}</span></li>
             ))}
           </ul>
         </div>

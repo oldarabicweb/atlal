@@ -1,19 +1,20 @@
 ---
-import { num } from "../lib/format";
+import { useI18n } from "../i18n";
 interface Props { total: number; page: number; per: number }
 const { total, page, per } = Astro.props;
 const pages = Math.ceil(total / per);
+const { t, num, link: localize } = useI18n(Astro.locals);
 const link = (p: number) => {
-  const u = new URL(Astro.url);
+  const u = new URL(Astro.locals.path, "http://local");
   if (p === 1) u.searchParams.delete("page");
   else u.searchParams.set("page", String(p));
-  return u.pathname + u.search;
+  return localize(u.pathname + u.search);
 };
 const shown = Array.from({ length: pages }, (_, i) => i + 1).filter((p) => p === 1 || p === pages || Math.abs(p - page) <= 2);
 ---
 {pages > 1 && (
   <div class="pager">
-    <span style="border:0;background:none">صفحة {num(page)} من {num(pages)}</span>
+    <span style="border:0;background:none">{t("pager.page", { page: num(page), pages: num(pages) })}</span>
     {shown.map((p, i) => (
       <>
         {i > 0 && shown[i - 1] !== p - 1 && <span style="border:0;background:none">…</span>}

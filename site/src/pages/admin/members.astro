@@ -2,6 +2,7 @@
 import Base from "../../layouts/Base.astro";
 import { isAdmin } from "../../lib/auth";
 import { listMembers, setRole, setBlocked, setDisplayName } from "../../lib/contrib";
+import { t } from "../../i18n";
 import { num, relTime } from "../../lib/format";
 import { invalidate } from "../../lib/cache";
 
@@ -16,7 +17,7 @@ if (Astro.request.method === "POST") {
   if (!uid) errors.push("عضو غير معروف.");
   else if (action === "rename") {
     const err = await setDisplayName(uid, String(f.get("name") ?? ""));
-    if (err) errors.push(err);
+    if (err) errors.push(t(err.key, err.vars ?? {}, "ar"));
     else flash = "تغير الاسم.";
   } else if (uid === me.id) errors.push("لا يمكنك تغيير صلاحياتك أو إيقاف حسابك بنفسك.");
   else if (action === "role") {
@@ -69,7 +70,7 @@ const ROLE: Record<string, string> = { contributor: "عضو", reviewer: "مشر�
                     <button class="btn" type="submit">حفظ</button>
                   </form>
                 </details>
-                {m.github_login && <div class="t-desc" dir="ltr" style="text-align:right"><a href={`https://github.com/${encodeURIComponent(m.github_login)}`} rel="noopener" target="_blank">@{m.github_login}</a></div>}
+                {m.github_login && <div class="t-desc ltr-start"><a href={`https://github.com/${encodeURIComponent(m.github_login)}`} rel="noopener" target="_blank">@{m.github_login}</a></div>}
                 {m.has_google ? <div class="t-desc">Google</div> : null}
                 {m.blocked ? <div><span class="badge-state removed">موقوف</span>{m.blocked_note && <span class="t-desc"> {m.blocked_note}</span>}</div> : null}
               </td>

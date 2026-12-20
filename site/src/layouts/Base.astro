@@ -2,7 +2,8 @@
 import "../styles/site.css";
 import { canReview } from "../lib/auth";
 import { getChrome } from "../lib/portal";
-import { t } from "../i18n";
+import { useI18n } from "../i18n";
+import { alternates } from "../lib/lang";
 import Icon from "../components/Icon.astro";
 import Logo from "../components/Logo.astro";
 import ThemeScript from "../components/ThemeScript.astro";
@@ -17,7 +18,13 @@ interface Props {
 }
 
 const { title, description, crumbs = [], active = "", noindex = false, wide = false } = Astro.props;
+const { t, lang, dir, link } = useI18n(Astro.locals);
 const user = Astro.locals.user;
+const here = Astro.locals.path ?? "/";
+const alt = alternates(here);
+const other = lang === "ar" ? "en" : "ar";
+const abs = (p: string) => new URL(p, Astro.site ?? Astro.url).href;
+const onLogin = /^\/login(\?|$)/.test(here);
 const reviewer = canReview(user);
 const { settings, banner } = await getChrome();
 const fullTitle = title ? `${title} | ${t("site.name")}` : `${t("site.name")}: ${t("site.tagline")}`;
@@ -34,7 +41,7 @@ const nav = [
 ];
 ---
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html lang={lang} dir={dir}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -46,12 +53,15 @@ const nav = [
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="theme-color" content="#2c4a6e" />
     <ThemeScript />
+    <link rel="alternate" hreflang="ar" href={abs(alt.ar)} />
+    <link rel="alternate" hreflang="en" href={abs(alt.en)} />
+    <link rel="alternate" hreflang="x-default" href={abs(alt.ar)} />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600&family=Noto+Naskh+Arabic:wght@400;600;700&display=swap" rel="stylesheet" />
     <script is:inline>
       (function () {
-        if (localStorage.getItem("atlal-nums") !== "western") return;
+        if (document.documentElement.lang !== "ar" || localStorage.getItem("atlal-nums") !== "western") return;
         var E = "٠١٢٣٤٥٦٧٨٩";
         function walk(n) {
           if (n.nodeType === 3) {
@@ -69,17 +79,18 @@ const nav = [
   <body>
     <header class="site-head">
       <div class={wide ? "wrap wide" : "wrap"}>
-        <a class="logo" href="/" aria-label={t("site.name")}><Logo height={30} /><small>{t("site.tagline")}</small></a>
+        <a class="logo" href={link("/")} aria-label={t("site.name")}><Logo height={30} /><small>{t("site.tagline")}</small></a>
         <div class="userbar">
           <button class="theme-toggle" type="button" onclick="atlalToggleTheme()" title={t("theme.toggle")} aria-label={t("theme.toggle")}><Icon name="moon" class="moon" /><Icon name="sun" class="sun" /></button>
+          <a class="lang-switch" href={alt[other]} hreflang={other} lang={other}>{t("lang.switch")}</a>
           <span class="social">
             {settings.discord_url && <a href={settings.discord_url} rel="noopener" target="_blank" title={t("community.discord")} aria-label={t("community.discord")}><Icon name="discord" /></a>}
             {settings.github_url && <a href={settings.github_url} rel="noopener" target="_blank" title={t("community.github")} aria-label={t("community.github")}><Icon name="github" /></a>}
           </span>
           {user ? (
-            <>{t("user.welcome", { name: user.name })} · <a href="/me">{t("nav.mine")}</a>{reviewer && <> · <a href="/admin">{t("nav.dashboard")}</a></>} · <a href="/logout">{t("user.logout")}</a></>
+            <>{t("user.welcome", { name: `\u2068${user.name}\u2069` })} · <a href={link("/me")}>{t("nav.mine")}</a>{reviewer && <> · <a href="/admin">{t("nav.dashboard")}</a></>} · <a href="/logout">{t("user.logout")}</a></>
           ) : (
-            <>{t("user.welcome", { name: t("user.guest") })} · <a href={Astro.url.pathname === "/login" ? "/login" : `/login?next=${encodeURIComponent(Astro.url.pathname + Astro.url.search)}`}>{t("user.login")}</a></>
+            <>{t("user.welcome", { name: t("user.guest") })} · <a href={onLogin ? link("/login") : `${link("/login")}?next=${encodeURIComponent(link(here))}`}>{t("user.login")}</a></>
           )}
         </div>
       </div>
@@ -87,26 +98,26 @@ const nav = [
     <div class="navbar">
       <div class={wide ? "wrap wide" : "wrap"}>
         <nav>
-          {nav.map((n) => <a href={n.href} class={active === n.key ? "on" : ""}>{n.label}</a>)}
+          {nav.map((n) => <a href={link(n.href)} class={active === n.key ? "on" : ""}>{n.label}</a>)}
           
         </nav>
-        <form action="/search" method="get" role="search">
+        <form action={link("/search")} method="get" role="search">
           <input type="search" name="q" value={q} placeholder={t("search.placeholder")} aria-label={t("search.button")} />
           <button class="btn" type="submit">{t("search.button")}</button>
         </form>
       </div>
     </div>
     {banner && (
-      <div class="banner"><div class={wide ? "wrap wide" : "wrap"}><b>{t("posts.pinned")}:</b> <a href={`/posts/${banner.slug}`}>{banner.title}</a></div></div>
+      <div class="banner"><div class={wide ? "wrap wide" : "wrap"}><b>{t("posts.pinned")}:</b> <a href={link(`/posts/${banner.slug}`)} lang="ar" dir="rtl">{banner.title}</a></div></div>
     )}
     <div class={wide ? "wrap wide" : "wrap"}>
       {crumbs.length > 0 && (
         <div class="crumbs">
-          <a href="/">{t("nav.home")}</a>
+          <a href={link("/")}>{t("nav.home")}</a>
           {crumbs.map((c) => (
             <>
               <span class="sep">»</span>
-              {c.href ? <a href={c.href}>{c.label}</a> : <span>{c.label}</span>}
+              {c.href ? <a href={link(c.href)}>{c.label}</a> : <span>{c.label}</span>}
             </>
           ))}
         </div>
@@ -119,24 +130,25 @@ const nav = [
     <footer class="site-foot">
       <div class={wide ? "wrap wide" : "wrap"}>
         <div>
-          {t("footer.license")} <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ar" rel="license">المشاع الإبداعي CC BY-SA 4.0</a>
-          · <a href="/open-data">{t("footer.open_data")}</a>
-          · <a href="/team">{t("nav.team")}</a>
-          · <a href="/privacy">{t("footer.privacy")}</a>
+          {t("footer.license")} <a href={`https://creativecommons.org/licenses/by-sa/4.0/deed.${lang}`} rel="license">{t("footer.license_name")}</a>
+          · <a href={link("/open-data")}>{t("footer.open_data")}</a>
+          · <a href={link("/team")}>{t("nav.team")}</a>
+          · <a href={link("/privacy")}>{t("footer.privacy")}</a>
           {settings.discord_url && <> · <a href={settings.discord_url} rel="noopener" target="_blank">Discord</a></>}
           {settings.github_url && <> · <a href={settings.github_url} rel="noopener" target="_blank">GitHub</a></>}
-          · <button class="numtoggle" id="numtoggle" type="button">{t("footer.numerals")}</button>
+          {lang === "ar" && <> · <button class="numtoggle" id="numtoggle" type="button">{t("footer.numerals")}</button></>}
         </div>
         <div class="badges">
-          <a class="b88" style="background:#5a7f2a" href="/about">عربي أولا</a>
-          <a class="b88" style="background:#2f5d8a" href="/open-data">OPEN DATA</a>
-          {settings.discord_url ? <a class="b88" style="background:#5865f2" href={settings.discord_url} rel="noopener" target="_blank">DISCORD</a> : <span class="b88" style="background:#8a5a2b">RTL · UTF-8</span>}
+          <a class="b88" style="background:#5a7f2a" href={link("/about")}>{t("footer.arabic_first")}</a>
+          <a class="b88" style="background:#2f5d8a" href={link("/open-data")}>OPEN DATA</a>
+          {settings.discord_url ? <a class="b88" style="background:#5865f2" href={settings.discord_url} rel="noopener" target="_blank">DISCORD</a> : <span class="b88" style="background:#8a5a2b">{lang === "ar" ? "RTL" : "LTR"} · UTF-8</span>}
         </div>
       </div>
     </footer>
     <script is:inline>
       window.addEventListener("pageshow", function (e) { if (e.persisted) location.reload(); });
-      document.getElementById("numtoggle").addEventListener("click", function () {
+      var numtoggle = document.getElementById("numtoggle");
+      if (numtoggle) numtoggle.addEventListener("click", function () {
         var w = localStorage.getItem("atlal-nums") === "western";
         localStorage.setItem("atlal-nums", w ? "eastern" : "western");
         location.reload();

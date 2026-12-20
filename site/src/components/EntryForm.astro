@@ -1,6 +1,6 @@
 ---
 import type { EntryFull, Term } from "../lib/db";
-import { STATUS_AR, RELATION_AR } from "../lib/format";
+import { STATUSES, RELATIONS, statusLabel } from "../lib/format";
 import { formDefaults } from "../lib/forms";
 
 interface Props {
@@ -48,7 +48,7 @@ const sections = [...new Set(subsections.map((s) => s.section_name))];
     <div>
       <label>الحالة</label>
       <select name="status">
-        {Object.entries(STATUS_AR).map(([k, v]) => <option value={k} selected={(e?.status ?? "unknown") === k}>{v}</option>)}
+        {STATUSES.map((k) => <option value={k} selected={(e?.status ?? "unknown") === k}>{statusLabel(k)}</option>)}
       </select>
     </div>
   </div>
@@ -85,7 +85,7 @@ const sections = [...new Set(subsections.map((s) => s.section_name))];
     <div>
       <label>مدخلات مرتبطة (المعرف | العلاقة)</label>
       <textarea class="code" name="relations">{d.relations}</textarea>
-      <div class="t-desc ltr">{Object.keys(RELATION_AR).join(", ")}</div>
+      <div class="t-desc ltr">{RELATIONS.join(", ")}</div>
     </div>
   </div>
   <div class="btn-row" style="margin-top:12px">

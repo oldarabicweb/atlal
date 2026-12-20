@@ -1,6 +1,8 @@
 import { env } from "cloudflare:workers";
+import type { Lang } from "./lang";
 import { normalizeArabic, searchTokens, domainOf, slugify } from "@atlal/shared";
 import { deleteFile } from "./files";
+import { isLatinName } from "./translation";
 
 export type Term = { id: number; kind: string; slug: string; name_ar: string; name_en: string };
 export type Subsection = {
@@ -8,15 +10,19 @@ export type Subsection = {
   section_id: number;
   slug: string;
   name_ar: string;
+  name_en: string;
   description_ar: string;
+  description_en: string;
   icon: string;
   color: string;
   count: number;
   latest_name: string | null;
+  latest_latin: string | null;
+  latest_en: string | null;
   latest_slug: string | null;
   latest_at: string | null;
 };
-export type Section = { id: number; slug: string; name_ar: string; subsections: Subsection[] };
+export type Section = { id: number; slug: string; name_ar: string; name_en: string; subsections: Subsection[] };
 
 export type EntryRow = {
   id: number;
@@ -39,16 +45,19 @@ export type EntryRow = {
   published_at: string | null;
 };
 
+export type EntryDisplay = { lang: string; name: string; name_lang: string; summary: string; story_md: string; translated: boolean; stale: boolean };
+
 export type EntryFull = EntryRow & {
   summary: string;
   story_md: string;
+  display: EntryDisplay;
   type: Term | null;
-  subsection: { slug: string; name_ar: string; section_slug: string; section_name: string } | null;
+  subsection: { slug: string; name_ar: string; name_en: string; section_slug: string; section_name: string; section_name_en: string } | null;
   terms: Term[];
   urls: { id: number; url: string; domain: string }[];
   archive: { id: number; url: string; captured_at: string; label: string }[];
   screenshots: { id: number; r2_key: string; caption: string; year: number | null; source_url: string }[];
-  relations: { kind: string; slug: string; name_ar: string; direction: "out" | "in" }[];
+  relations: { kind: string; slug: string; name_ar: string; name_latin: string; name_en: string | null; direction: "out" | "in" }[];
   sources: { id: number; text: string; url: string }[];
   memories: { id: number; author_name: string; body: string; created_at: string }[];
   languages: { lang: string; stale: boolean }[];
@@ -86,6 +95,7 @@ export type ListFilters = {
   to?: number;
   sort?: "name" | "year" | "recent";
   match?: string | null;
+  lang?: Lang;
   limit?: number;
   offset?: number;
 };
@@ -102,11 +112,16 @@ export type ListItem = {
   still_active: number;
   status: string;
   type_name: string | null;
-  countries: string | null;
-  platforms: string | null;
+  type_name_en: string | null;
+  countries_json: string;
+  platforms_json: string;
   shots: number;
   memories: number;
   summary: string;
+  display_name: string;
+  name_lang: string;
+  display_summary: string;
+  summary_lang: string;
 };
 
 const db = () => env.DB;
@@ -122,7 +137,7 @@ export async function getTermsWithCounts(kind: string) {
   return (
     await db()
       .prepare(
-        `SELECT t.id, t.slug, t.name_ar, COUNT(e.id) AS count
+        `SELECT t.id, t.slug, t.name_ar, t.name_en, COUNT(e.id) AS count
          FROM terms t
          LEFT JOIN (
            SELECT et.term_id AS tid, e.id FROM entry_terms et JOIN entries e ON e.id = et.entry_id AND e.state = 'published'
@@ -133,7 +148,7 @@ export async function getTermsWithCounts(kind: string) {
          GROUP BY t.id ORDER BY t.sort, t.name_ar`
       )
       .bind(kind)
-      .all<{ id: number; slug: string; name_ar: string; count: number }>()
+      .all<{ id: number; slug: string; name_ar: string; name_en: string; count: number }>()
   ).results;
 }
 
@@ -143,11 +158,11 @@ export async function getTerm(kind: string, slug: string) {
 
 export async function getSections(): Promise<Section[]> {
   const [secs, subs] = await db().batch([
-    db().prepare("SELECT id, slug, name_ar FROM sections ORDER BY sort"),
+    db().prepare("SELECT id, slug, name_ar, name_en FROM sections ORDER BY sort"),
     db().prepare(
-      `SELECT s.id, s.section_id, s.slug, s.name_ar, s.description_ar, s.icon, s.color,
+      `SELECT s.id, s.section_id, s.slug, s.name_ar, s.name_en, s.description_ar, s.description_en, s.icon, s.color,
         (SELECT COUNT(*) FROM entries e WHERE e.subsection_id = s.id AND e.state = 'published') AS count,
-        l.name_ar AS latest_name, l.slug AS latest_slug, l.published_at AS latest_at
+        l.name_ar AS latest_name, l.name_latin AS latest_latin, (SELECT x.name FROM entry_texts x WHERE x.entry_id = l.id AND x.lang = 'en') AS latest_en, l.slug AS latest_slug, l.published_at AS latest_at
        FROM subsections s
        LEFT JOIN entries l ON l.id = (
          SELECT id FROM entries e WHERE e.subsection_id = s.id AND e.state = 'published' ORDER BY e.published_at DESC LIMIT 1
@@ -165,19 +180,19 @@ export async function getSections(): Promise<Section[]> {
 export async function getSubsections() {
   return (
     await db()
-      .prepare("SELECT s.id, s.slug, s.name_ar, c.name_ar AS section_name FROM subsections s JOIN sections c ON c.id = s.section_id ORDER BY c.sort, s.sort")
-      .all<{ id: number; slug: string; name_ar: string; section_name: string }>()
+      .prepare("SELECT s.id, s.slug, s.name_ar, s.name_en, c.name_ar AS section_name, c.name_en AS section_name_en FROM subsections s JOIN sections c ON c.id = s.section_id ORDER BY c.sort, s.sort")
+      .all<{ id: number; slug: string; name_ar: string; name_en: string; section_name: string; section_name_en: string }>()
   ).results;
 }
 
 export async function getSubsection(slug: string) {
   return db()
     .prepare(
-      `SELECT s.id, s.slug, s.name_ar, s.description_ar, s.icon, s.color, c.slug AS section_slug, c.name_ar AS section_name
+      `SELECT s.id, s.slug, s.name_ar, s.name_en, s.description_ar, s.description_en, s.icon, s.color, c.slug AS section_slug, c.name_ar AS section_name, c.name_en AS section_name_en
        FROM subsections s JOIN sections c ON c.id = s.section_id WHERE s.slug = ?`
     )
     .bind(slug)
-    .first<{ id: number; slug: string; name_ar: string; description_ar: string; icon: string; color: string; section_slug: string; section_name: string }>();
+    .first<{ id: number; slug: string; name_ar: string; name_en: string; description_ar: string; description_en: string; icon: string; color: string; section_slug: string; section_name: string; section_name_en: string }>();
 }
 
 export async function getStats() {
@@ -196,14 +211,18 @@ export async function getStats() {
   return r!;
 }
 
-const LIST_SELECT = `
+const listSelect = (lang: Lang) => `
   SELECT e.id, e.slug, e.name_ar, e.name_latin, e.start_year, e.start_approx, e.end_year, e.end_approx, e.still_active, e.status,
-    ty.name_ar AS type_name,
-    (SELECT GROUP_CONCAT(t.name_ar, '، ') FROM entry_terms et JOIN terms t ON t.id = et.term_id WHERE et.entry_id = e.id AND t.kind = 'country') AS countries,
-    (SELECT GROUP_CONCAT(t.name_ar, '، ') FROM entry_terms et JOIN terms t ON t.id = et.term_id WHERE et.entry_id = e.id AND t.kind = 'platform') AS platforms,
+    ty.name_ar AS type_name, ty.name_en AS type_name_en,
+    (SELECT json_group_array(json_array(t.name_ar, t.name_en)) FROM entry_terms et JOIN terms t ON t.id = et.term_id WHERE et.entry_id = e.id AND t.kind = 'country') AS countries_json,
+    (SELECT json_group_array(json_array(t.name_ar, t.name_en)) FROM entry_terms et JOIN terms t ON t.id = et.term_id WHERE et.entry_id = e.id AND t.kind = 'platform') AS platforms_json,
     (SELECT COUNT(*) FROM screenshots s WHERE s.entry_id = e.id AND s.state = 'accepted') AS shots,
     (SELECT COUNT(*) FROM memories m WHERE m.entry_id = e.id AND m.state = 'accepted') AS memories,
-    COALESCE((SELECT summary FROM entry_texts x WHERE x.entry_id = e.id AND x.lang = 'ar'), '') AS summary
+    COALESCE((SELECT summary FROM entry_texts x WHERE x.entry_id = e.id AND x.lang = 'ar'), '') AS summary,
+    COALESCE((SELECT NULLIF(x.name, '') FROM entry_texts x WHERE x.entry_id = e.id AND x.lang = '${lang}'), ${lang === "ar" ? "e.name_ar" : "NULLIF(e.name_latin, ''), e.name_ar"}) AS display_name,
+    CASE WHEN EXISTS (SELECT 1 FROM entry_texts x WHERE x.entry_id = e.id AND x.lang = '${lang}' AND x.name <> '') THEN '${lang}' WHEN '${lang}' <> 'ar' AND e.name_latin <> '' THEN '' ELSE 'ar' END AS name_lang,
+    COALESCE((SELECT NULLIF(x.summary, '') FROM entry_texts x WHERE x.entry_id = e.id AND x.lang = '${lang}'), (SELECT summary FROM entry_texts x WHERE x.entry_id = e.id AND x.lang = 'ar'), '') AS display_summary,
+    CASE WHEN EXISTS (SELECT 1 FROM entry_texts x WHERE x.entry_id = e.id AND x.lang = '${lang}' AND x.summary <> '') THEN '${lang}' ELSE 'ar' END AS summary_lang
   FROM entries e LEFT JOIN terms ty ON ty.id = e.type_id`;
 
 export async function listEntries(f: ListFilters): Promise<{ items: ListItem[]; total: number }> {
@@ -247,14 +266,14 @@ export async function listEntries(f: ListFilters): Promise<{ items: ListItem[]; 
   const limit = f.limit ?? 50;
   const offset = f.offset ?? 0;
   const [rows, count] = await db().batch([
-    db().prepare(`${LIST_SELECT} WHERE ${whereSql} ORDER BY ${order} LIMIT ? OFFSET ?`).bind(...params, limit, offset),
+    db().prepare(`${listSelect(f.lang === "en" ? "en" : "ar")} WHERE ${whereSql} ORDER BY ${order} LIMIT ? OFFSET ?`).bind(...params, limit, offset),
     db().prepare(`SELECT COUNT(*) AS n FROM entries e LEFT JOIN terms ty ON ty.id = e.type_id WHERE ${whereSql}`).bind(...params),
   ]);
   return { items: rows.results as ListItem[], total: (count.results[0] as { n: number }).n };
 }
 
-export async function latestEntries(n = 8) {
-  return (await listEntries({ sort: "recent", limit: n })).items;
+export async function latestEntries(n = 8, lang: Lang = "ar") {
+  return (await listEntries({ sort: "recent", limit: n, lang })).items;
 }
 
 export async function timelineCounts() {
@@ -273,7 +292,7 @@ export function searchMatch(q: string): string | null {
   return tokens.length ? tokens.map((t) => `"${t}"*`).join(" AND ") : null;
 }
 
-export async function getEntry(by: { slug?: string; id?: number }, opts: { includeDraft?: boolean } = {}): Promise<EntryFull | null> {
+export async function getEntry(by: { slug?: string; id?: number }, opts: { includeDraft?: boolean; lang?: Lang } = {}): Promise<EntryFull | null> {
   const e = by.slug
     ? await db().prepare("SELECT * FROM entries WHERE slug = ?").bind(by.slug).first<EntryRow>()
     : await db().prepare("SELECT * FROM entries WHERE id = ?").bind(by.id).first<EntryRow>();
@@ -285,27 +304,42 @@ export async function getEntry(by: { slug?: string; id?: number }, opts: { inclu
     db().prepare("SELECT summary, story_md FROM entry_texts WHERE entry_id = ? AND lang = 'ar'").bind(id),
     db().prepare("SELECT id, kind, slug, name_ar, name_en FROM terms WHERE id = ?").bind(e.type_id),
     db().prepare(
-      "SELECT s.slug, s.name_ar, c.slug AS section_slug, c.name_ar AS section_name FROM subsections s JOIN sections c ON c.id = s.section_id WHERE s.id = ?"
+      "SELECT s.slug, s.name_ar, s.name_en, c.slug AS section_slug, c.name_ar AS section_name, c.name_en AS section_name_en FROM subsections s JOIN sections c ON c.id = s.section_id WHERE s.id = ?"
     ).bind(e.subsection_id),
     db().prepare("SELECT t.id, t.kind, t.slug, t.name_ar, t.name_en FROM entry_terms et JOIN terms t ON t.id = et.term_id WHERE et.entry_id = ? ORDER BY t.kind, t.sort").bind(id),
     db().prepare("SELECT id, url, domain FROM entry_urls WHERE entry_id = ? ORDER BY id").bind(id),
     db().prepare("SELECT id, url, captured_at, label FROM archive_links WHERE entry_id = ? ORDER BY captured_at").bind(id),
     db().prepare("SELECT id, r2_key, caption, year, source_url FROM screenshots WHERE entry_id = ? AND state = 'accepted' ORDER BY sort, year, id").bind(id),
     db().prepare(
-      "SELECT r.kind, e.slug, e.name_ar FROM relations r JOIN entries e ON e.id = r.to_entry WHERE r.from_entry = ? AND e.state = 'published'"
+      "SELECT r.kind, e.slug, e.name_ar, e.name_latin, (SELECT x.name FROM entry_texts x WHERE x.entry_id = e.id AND x.lang = 'en') AS name_en FROM relations r JOIN entries e ON e.id = r.to_entry WHERE r.from_entry = ? AND e.state = 'published'"
     ).bind(id),
     db().prepare(
-      "SELECT r.kind, e.slug, e.name_ar FROM relations r JOIN entries e ON e.id = r.from_entry WHERE r.to_entry = ? AND e.state = 'published'"
+      "SELECT r.kind, e.slug, e.name_ar, e.name_latin, (SELECT x.name FROM entry_texts x WHERE x.entry_id = e.id AND x.lang = 'en') AS name_en FROM relations r JOIN entries e ON e.id = r.from_entry WHERE r.to_entry = ? AND e.state = 'published'"
     ).bind(id),
     db().prepare("SELECT id, text, url FROM sources WHERE entry_id = ? ORDER BY id").bind(id),
     db().prepare("SELECT id, author_name, body, created_at FROM memories WHERE entry_id = ? AND state = 'accepted' ORDER BY created_at").bind(id),
-    db().prepare("SELECT lang, source_rev FROM entry_texts WHERE entry_id = ? ORDER BY lang = 'ar' DESC, lang").bind(id),
+    db().prepare("SELECT lang, name, summary, story_md, source_rev FROM entry_texts WHERE entry_id = ? ORDER BY lang = 'ar' DESC, lang").bind(id),
   ]);
   const t = (text.results[0] as { summary: string; story_md: string } | undefined) ?? { summary: "", story_md: "" };
+  const texts = langs.results as { lang: string; name: string; summary: string; story_md: string; source_rev: number }[];
+  const want = opts.lang ?? "ar";
+  const other = want === "ar" ? undefined : texts.find((x) => x.lang === want && x.name);
+  const display: EntryDisplay = other
+    ? { lang: want, name: other.name, name_lang: want, summary: other.summary, story_md: other.story_md, translated: true, stale: other.source_rev < e.rev }
+    : {
+        lang: "ar",
+        name: want === "ar" ? e.name_ar : e.name_latin || e.name_ar,
+        name_lang: want === "ar" || !e.name_latin ? "ar" : "",
+        summary: t.summary,
+        story_md: t.story_md,
+        translated: want === "ar",
+        stale: false,
+      };
   return {
     ...e,
     summary: t.summary,
     story_md: t.story_md,
+    display,
     type: (type.results[0] as Term) ?? null,
     subsection: (sub.results[0] as EntryFull["subsection"]) ?? null,
     terms: terms.results as Term[],
@@ -313,12 +347,12 @@ export async function getEntry(by: { slug?: string; id?: number }, opts: { inclu
     archive: archive.results as EntryFull["archive"],
     screenshots: shots.results as EntryFull["screenshots"],
     relations: [
-      ...(relOut.results as { kind: string; slug: string; name_ar: string }[]).map((r) => ({ ...r, direction: "out" as const })),
-      ...(relIn.results as { kind: string; slug: string; name_ar: string }[]).map((r) => ({ ...r, direction: "in" as const })),
+      ...(relOut.results as Omit<EntryFull["relations"][number], "direction">[]).map((r) => ({ ...r, direction: "out" as const })),
+      ...(relIn.results as Omit<EntryFull["relations"][number], "direction">[]).map((r) => ({ ...r, direction: "in" as const })),
     ],
     sources: sources.results as EntryFull["sources"],
     memories: memories.results as EntryFull["memories"],
-    languages: (langs.results as { lang: string; source_rev: number }[]).map((l) => ({
+    languages: texts.map((l) => ({
       lang: l.lang,
       stale: l.lang !== "ar" && l.source_rev < e.rev,
     })),
@@ -426,6 +460,7 @@ export async function reindexEntry(id: number) {
     e.slug.replace(/-/g, " "),
     ...e.urls.map((u) => `${u.domain} ${u.domain.split(".")[0]}`),
     e.type?.name_ar ?? "",
+    e.type?.name_en ?? "",
     ...e.terms.map((t) => `${t.name_ar} ${t.name_en}`),
     e.summary,
     e.story_md,
@@ -438,7 +473,7 @@ export async function writeRevision(id: number, userId: number | null, summary: 
   const e = await getEntry({ id }, { includeDraft: true });
   if (!e) return;
   const rev = e.rev + 1;
-  const { memories: _m, ...snapshot } = e;
+  const { memories: _m, display: _d, ...snapshot } = e;
   await db().batch([
     db().prepare("INSERT INTO revisions (entry_id, rev, user_id, summary, snapshot_json) VALUES (?, ?, ?, ?, ?)").bind(id, rev, userId, summary, JSON.stringify({ ...snapshot, rev })),
     db().prepare("UPDATE entries SET rev = ? WHERE id = ?").bind(rev, id),
@@ -456,7 +491,23 @@ export async function publishEntry(id: number, userId: number | null, summary = 
     .bind(userId, id)
     .run();
   await writeRevision(id, userId, summary);
+  const row = await db()
+    .prepare("SELECT e.name_ar, e.rev, t.summary, t.story_md FROM entries e LEFT JOIN entry_texts t ON t.entry_id = e.id AND t.lang = 'ar' WHERE e.id = ?")
+    .bind(id)
+    .first<{ name_ar: string; rev: number; summary: string | null; story_md: string | null }>();
+  if (row && isLatinName(row.name_ar))
+    await db()
+      .prepare("INSERT OR IGNORE INTO entry_texts (entry_id, lang, name, summary, story_md, source_rev) VALUES (?, 'en', ?, ?, ?, ?)")
+      .bind(id, row.name_ar, row.summary ?? "", row.story_md ?? "", row.rev)
+      .run();
   await reindexEntry(id);
+}
+
+export async function getEntryText(id: number, lang: string) {
+  return db()
+    .prepare("SELECT name, summary, story_md, source_rev FROM entry_texts WHERE entry_id = ? AND lang = ?")
+    .bind(id, lang)
+    .first<{ name: string; summary: string; story_md: string; source_rev: number }>();
 }
 
 export async function unpublishEntry(id: number, userId: number) {
@@ -508,6 +559,8 @@ export type QueueItem = {
   memory_body: string | null;
   shot_key: string | null;
   shot_caption: string | null;
+  ar_summary: string | null;
+  ar_story: string | null;
 };
 
 export async function listQueue(): Promise<QueueItem[]> {
@@ -521,7 +574,9 @@ export async function listQueue(): Promise<QueueItem[]> {
           (SELECT COUNT(*) FROM screenshots x WHERE x.entry_id = e.id) AS shots,
           CASE WHEN s.kind = 'memory' THEN (SELECT body FROM memories m WHERE m.id = s.target_id) END AS memory_body,
           CASE WHEN s.kind = 'screenshot' THEN (SELECT r2_key FROM screenshots x WHERE x.id = s.target_id) END AS shot_key,
-          CASE WHEN s.kind = 'screenshot' THEN (SELECT caption FROM screenshots x WHERE x.id = s.target_id) END AS shot_caption
+          CASE WHEN s.kind = 'screenshot' THEN (SELECT caption FROM screenshots x WHERE x.id = s.target_id) END AS shot_caption,
+          CASE WHEN s.kind = 'translation' THEN (SELECT summary FROM entry_texts x WHERE x.entry_id = s.entry_id AND x.lang = 'ar') END AS ar_summary,
+          CASE WHEN s.kind = 'translation' THEN (SELECT story_md FROM entry_texts x WHERE x.entry_id = s.entry_id AND x.lang = 'ar') END AS ar_story
          FROM submissions s LEFT JOIN entries e ON e.id = s.entry_id LEFT JOIN users u ON u.id = s.user_id
          WHERE s.state = 'pending' ORDER BY s.created_at, s.id LIMIT 300`
       )

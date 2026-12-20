@@ -1,10 +1,13 @@
 ---
+import { useI18n } from "../i18n";
 import Base from "../layouts/Base.astro";
 import EntryTable from "../components/EntryTable.astro";
 import { timelineCounts, listEntries } from "../lib/db";
-import { num } from "../lib/format";
+
 import { cachePage } from "../lib/cache";
 import { SCOPE_END_YEAR } from "@atlal/shared";
+
+const { t, tn, lang, link, num } = useI18n(Astro.locals);
 
 const counts = await timelineCounts();
 const byYear = new Map(counts.map((c) => [c.year, c.count]));
@@ -13,15 +16,15 @@ const yearsList = Array.from({ length: SCOPE_END_YEAR - first + 1 }, (_, i) => f
 const max = Math.max(1, ...counts.map((c) => c.count));
 const yp = Astro.url.searchParams.get("year");
 const year = yp && /^\d{4}$/.test(yp) ? Number(yp) : null;
-const list = year ? await listEntries({ from: year, to: year, sort: "year", limit: 200 }) : null;
+const list = year ? await listEntries({ from: year, to: year, sort: "year", limit: 200, lang }) : null;
 cachePage(Astro, []);
 ---
-<Base title="الخط الزمني" active="timeline" crumbs={[{ label: "الخط الزمني" }]}>
+<Base title={t("timeline.title")} active="timeline" crumbs={[{ label: t("timeline.title") }]}>
   <section class="box">
-    <div class="box-head"><span>الخط الزمني للويب العربي</span><small>عدد المدخلات التي بدأت في كل سنة</small></div>
+    <div class="box-head"><span>{t("timeline.head")}</span><small>{t("timeline.head_note")}</small></div>
     <div class="timeline">
       {yearsList.map((y) => (
-        <a href={`/timeline?year=${y}`} class={year === y ? "on" : ""} title={`${num(y)}: ${num(byYear.get(y) ?? 0)} مدخل`}>
+        <a href={link(`/timeline?year=${y}`)} class={year === y ? "on" : ""} title={tn("timeline.bar", byYear.get(y) ?? 0, { year: num(y) })}>
           <span class="c">{byYear.get(y) ? num(byYear.get(y)!) : ""}</span>
           <span class="bar" style={`height:${((byYear.get(y) ?? 0) / max) * 100}%`}></span>
         </a>
@@ -31,9 +34,9 @@ cachePage(Astro, []);
   </section>
   {year && list && (
     <section class="box">
-      <div class="box-head soft"><span>ما كان نشطا في سنة {num(year)}</span><small>{num(list.total)} مدخل</small></div>
-      <EntryTable items={list.items} emptyText="لا توجد مدخلات معروفة لهذه السنة بعد." />
+      <div class="box-head soft"><span>{t("timeline.active_in", { year: num(year) })}</span><small>{tn("entries.count", list.total)}</small></div>
+      <EntryTable items={list.items} emptyText={t("timeline.none")} />
     </section>
   )}
-  {!year && <div class="notice">اختر سنة من الخط الزمني لترى ما كان نشطا فيها من مواقع وبرامج ومشاريع.</div>}
+  {!year && <div class="notice">{t("timeline.pick")}</div>}
 </Base>
