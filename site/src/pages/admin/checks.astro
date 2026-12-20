@@ -1,0 +1,152 @@
+---
+import Base from "../../layouts/Base.astro";
+import { loadChecks, linkedEntries, setWikidata, saveFacts } from "../../lib/review";
+import { fetchFacts, searchCandidates, type Candidate } from "../../lib/wikidata";
+import type { Finding, Level } from "../../lib/checks";
+import { num } from "../../lib/format";
+
+const MSG: Record<string, string> = {
+  start_after_capture: "سنة البداية ({start}) بعد أول لقطة في الأرشيف ({first})، فهي خاطئة حتما.",
+  end_before_capture: "سنة النهاية ({end}) قبل آخر لقطة في الأرشيف ({last}) بأكثر من سنة.",
+  status_conflict: "الحالة تخالف السنوات، مثل موقع يعمل وله سنة نهاية.",
+  no_start: "لا توجد سنة بداية.",
+  only_archive_source: "لا مصدر له إلا أرشيف الإنترنت.",
+  exact_without_source: "سنة البداية مدخلة كسنة دقيقة بلا مصدر يثبتها.",
+  no_summary: "لا توجد نبذة.",
+  no_story: "لا توجد قصة.",
+  no_shots: "لا توجد لقطات شاشة.",
+  no_wikidata: "غير مربوط بويكي بيانات.",
+  wikidata_not_fetched: "مربوط بويكي بيانات ولم تجلب بياناته بعد.",
+  inception_mismatch: "سنة البداية عندنا {ours}، وفي ويكي بيانات {theirs}.",
+  dissolved_mismatch: "سنة النهاية عندنا {ours}، وفي ويكي بيانات {theirs}.",
+  dissolved_unknown: "تذكر ويكي بيانات أنه توقف عام {theirs}، ولا سنة نهاية عندنا.",
+  site_mismatch: "عنصر ويكي بيانات يشير إلى موقع آخر ({theirs})، فقد يكون الربط خاطئا.",
+};
+const LEVEL: Record<Level, string> = { error: "خطأ", warn: "تنبيه", info: "ملاحظة" };
+const say = (f: Finding) => (MSG[f.code] ?? f.code).replace(/\{(\w+)\}/g, (_, k) => {
+  const v = f.vars?.[k] ?? "";
+  return typeof v === "number" ? num(v) : v;
+});
+const QID = /^Q[1-9]\d{0,11}$/;
+
+let flash = "";
+let error = "";
+if (Astro.request.method === "POST") {
+  const f = await Astro.request.formData();
+  const action = String(f.get("action") ?? "");
+  const id = Number(f.get("entry"));
+  if (action === "link" && id) {
+    const qid = String(f.get("qid") ?? "").trim().toUpperCase();
+    if (!QID.test(qid)) error = "اكتب رقم عنصر ويكي بيانات بالشكل Q12345.";
+    else {
+      await setWikidata(id, qid);
+      const facts = await fetchFacts(qid).catch(() => null);
+      if (facts) await saveFacts(id, facts);
+      flash = facts ? "ربط المدخل وجلبت بياناته." : "ربط المدخل، ولم تجلب بياناته بعد. جرب التحديث لاحقا.";
+    }
+  } else if (action === "unlink" && id) {
+    await setWikidata(id, "");
+    flash = "ألغي الربط.";
+  } else if (action === "refresh") {
+    const linked = (await linkedEntries()).slice(0, 40);
+    let ok = 0;
+    for (const l of linked) {
+      const facts = await fetchFacts(l.wikidata_id).catch(() => null);
+      if (facts) {
+        await saveFacts(l.id, facts);
+        ok++;
+      }
+    }
+    flash = `جلبت بيانات ${num(ok)} من ${num(linked.length)} مدخل مربوط.`;
+  }
+}
+
+const rows = await loadChecks();
+const showAll = Astro.url.searchParams.get("show") === "all";
+const suggestId = Number(Astro.url.searchParams.get("suggest")) || 0;
+let suggestions: Candidate[] = [];
+let searchFailed = false;
+const target = rows.find((r) => r.id === suggestId);
+if (target) {
+  const fail = () => {
+    searchFailed = true;
+    return [] as Candidate[];
+  };
+  const [en, ar] = await Promise.all([searchCandidates(target.name_latin, "en").catch(fail), searchCandidates(target.name_ar, "ar").catch(fail)]);
+  const seen = new Set<string>();
+  suggestions = [...en, ...ar].filter((c) => !seen.has(c.id) && seen.add(c.id));
+}
+const serious = (r: (typeof rows)[number]) => r.findings.some((x) => x.level !== "info");
+const shown = (showAll ? rows : rows.filter(serious)).sort(
+  (a, b) => b.findings.filter((x) => x.level === "error").length - a.findings.filter((x) => x.level === "error").length || a.id - b.id
+);
+const count = (lv: Level) => rows.reduce((n, r) => n + r.findings.filter((x) => x.level === lv).length, 0);
+---
+<Base title="فحص الدقة" crumbs={[{ href: "/admin", label: "لوحة المراجعة" }, { label: "فحص الدقة" }]} noindex>
+  {flash && <div class="notice ok">{flash}</div>}
+  {error && <div class="notice bad">{error}</div>}
+  <section class="box">
+    <div class="box-head"><span>فحص الدقة</span><small>{num(rows.length)} مدخل · {num(count("error"))} خطأ · {num(count("warn"))} تنبيه</small></div>
+    <div class="box-body">
+      <p class="t-desc">يقارن الفحص كل مدخل بأول وآخر لقطة له في أرشيف الإنترنت، وبويكي بيانات إن كان مربوطا بها. النتائج اقتراحات لمراجع بشري، ولا يغير الفحص شيئا بنفسه. وقد تخطئ ويكي بيانات أيضا.</p>
+      <div class="btn-row">
+        <form method="post" style="display:inline"><input type="hidden" name="action" value="refresh" /><button class="btn" type="submit">حدث بيانات ويكي بيانات</button></form>
+        {showAll ? <a class="btn" href="/admin/checks">اعرض ما فيه أخطاء أو تنبيهات فقط</a> : <a class="btn" href="/admin/checks?show=all">اعرض كل المداخل</a>}
+      </div>
+    </div>
+  </section>
+  <section class="box">
+    {shown.length === 0 ? (
+      <div class="empty">لا أخطاء ولا تنبيهات.</div>
+    ) : (
+      <table class="grid stack">
+        <thead><tr><th>المدخل</th><th>النتائج</th><th>ويكي بيانات</th></tr></thead>
+        <tbody>
+          {shown.map((r) => (
+            <tr id={`e${r.id}`}>
+              <td>
+                <a class="t-title" href={`/admin/e/${r.id}`}>{r.name_ar}</a>
+                {r.name_latin && <span class="t-desc" dir="ltr"> ({r.name_latin})</span>}
+                <div><span class={`badge-state ${r.state}`}>{r.state === "published" ? "منشور" : "مسودة"}</span></div>
+              </td>
+              <td>
+                {r.findings.length === 0 ? <span class="t-desc">لا شيء</span> : (
+                  <ul class="findings">
+                    {r.findings.map((x) => <li class={`check-${x.level}`}><b>{LEVEL[x.level]}:</b> {say(x)}</li>)}
+                  </ul>
+                )}
+              </td>
+              <td>
+                {r.wikidata_id ? (
+                  <>
+                    <a href={`https://www.wikidata.org/wiki/${r.wikidata_id}`} rel="noopener" target="_blank" dir="ltr">{r.wikidata_id}</a>
+                    {r.label && <div class="t-desc" dir="auto">{r.label}</div>}
+                    <form method="post"><input type="hidden" name="action" value="unlink" /><input type="hidden" name="entry" value={r.id} /><button class="btn" type="submit">ألغ الربط</button></form>
+                  </>
+                ) : (
+                  <>
+                    <a href={`/admin/checks?suggest=${r.id}${showAll ? "&show=all" : ""}#e${r.id}`}>ابحث عن عنصر مطابق</a>
+                    {suggestId === r.id && (
+                      suggestions.length === 0 ? <div class="t-desc">{searchFailed ? "تعذر الوصول إلى ويكي بيانات الآن. جرب بعد قليل." : "لم يوجد عنصر مطابق."}</div> : (
+                        <ul class="findings">
+                          {suggestions.map((c) => (
+                            <li>
+                              <form method="post" style="display:inline"><input type="hidden" name="action" value="link" /><input type="hidden" name="entry" value={r.id} /><input type="hidden" name="qid" value={c.id} /><button class="btn" type="submit">اربط</button></form>
+                              {" "}<a href={`https://www.wikidata.org/wiki/${c.id}`} rel="noopener" target="_blank" dir="ltr">{c.id}</a> <span dir="auto">{c.label}</span>
+                              {c.description && <div class="t-desc" dir="auto">{c.description}</div>}
+                            </li>
+                          ))}
+                        </ul>
+                      )
+                    )}
+                    <form method="post" style="margin-top:4px"><input type="hidden" name="action" value="link" /><input type="hidden" name="entry" value={r.id} /><input type="text" name="qid" placeholder="Q12345" dir="ltr" style="width:100px" /> <button class="btn" type="submit">اربط</button></form>
+                  </>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    )}
+  </section>
+</Base>
