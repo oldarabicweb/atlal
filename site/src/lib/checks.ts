@@ -18,6 +18,7 @@ export type CheckInput = {
   sources: { text: string; url: string }[];
   wikidata_id: string;
   facts: CheckFacts | null;
+  evidence: { state: string; year: number | null }[];
 };
 
 export type Level = "error" | "warn" | "info";
@@ -39,11 +40,18 @@ export function checkEntry(x: CheckInput): Finding[] {
   if ((x.status === "alive" && x.end_year) || (x.still_active && (x.status === "archived" || x.status === "dead"))) add("error", "status_conflict");
 
   const realSource = x.sources.some((s) => (s.url ? !isArchiveListing(s.url) : s.text.trim() !== ""));
-  if (!realSource) add("warn", "only_archive_source");
+  const hasText = x.summary.trim() !== "" || x.story_md.trim() !== "";
+  if (!realSource) add("warn", hasText ? "story_unsourced" : "only_archive_source");
   if (x.start_year && !x.start_approx && !realSource) add("warn", "exact_without_source");
   if (!x.summary.trim()) add("warn", "no_summary");
   if (!x.story_md.trim()) add("info", "no_story");
   if (x.screenshots === 0) add("info", "no_shots");
+
+  const pending = x.evidence.filter((e) => e.state === "pending").length;
+  if (pending) add("warn", "evidence_pending", { count: pending });
+  const years = x.evidence.filter((e) => e.state !== "rejected" && e.year).map((e) => e.year as number);
+  const earliest = years.length ? Math.min(...years) : null;
+  if (earliest && x.start_year && earliest < x.start_year) add("warn", "evidence_earlier_start", { year: earliest, ours: x.start_year });
 
   if (!x.wikidata_id) add("info", "no_wikidata");
   else if (!x.facts) add("info", "wikidata_not_fetched");

@@ -1,4 +1,7 @@
 import { createHash } from "node:crypto";
+import { request as httpRequest } from "node:http";
+import { request as httpsRequest } from "node:https";
+import { gunzipSync, inflateSync, inflateRawSync, brotliDecompressSync } from "node:zlib";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { PACE, Throttle, backoffMs, type Pace } from "./pace.ts";
@@ -49,6 +52,62 @@ export function pickSnapshots(caps: Capture[], max: number): Snapshot[] {
   });
 }
 
+type Raw = { status: number; contentType: string | null; retryAfter: number; body: Buffer };
+
+export function unpack(body: Buffer, encoding: string | undefined): Buffer {
+  const enc = (encoding ?? "").trim().toLowerCase();
+  try {
+    if (enc === "gzip" || enc === "x-gzip") return gunzipSync(body);
+    if (enc === "br") return brotliDecompressSync(body);
+    if (enc === "deflate") {
+      try {
+        return inflateSync(body);
+      } catch {
+        return inflateRawSync(body);
+      }
+    }
+  } catch {}
+  return body;
+}
+
+export function httpGet(url: string, ua: string, timeoutMs = 60_000, redirects = 5): Promise<Raw> {
+  return new Promise((resolve, reject) => {
+    let done = false;
+    const finish = (fn: () => void) => {
+      if (done) return;
+      done = true;
+      clearTimeout(deadline);
+      fn();
+    };
+    const u = new URL(url);
+    const send = u.protocol === "http:" ? httpRequest : httpsRequest;
+    const req = send(u, { method: "GET", headers: { "user-agent": ua, accept: "*/*" }, timeout: timeoutMs }, (res) => {
+      const status = res.statusCode ?? 0;
+      const location = res.headers.location;
+      if (status >= 300 && status < 400 && location && redirects > 0) {
+        res.resume();
+        finish(() => resolve(httpGet(new URL(location, u).toString(), ua, timeoutMs, redirects - 1)));
+        return;
+      }
+      const chunks: Buffer[] = [];
+      res.on("data", (c: Buffer) => chunks.push(c));
+      res.on("end", () =>
+        finish(() => resolve({ status, contentType: res.headers["content-type"] ?? null, retryAfter: Number(res.headers["retry-after"]) || 0, body: unpack(Buffer.concat(chunks), res.headers["content-encoding"] as string | undefined) }))
+      );
+      res.on("error", (err) => finish(() => reject(err)));
+      res.on("close", () => finish(() => reject(new Error("connection closed before the response finished"))));
+    });
+    const deadline = setTimeout(() => {
+      const err = new Error(`timed out after ${timeoutMs / 1000}s`);
+      finish(() => reject(err));
+      req.destroy(err);
+    }, timeoutMs);
+    req.on("timeout", () => req.destroy(new Error(`timed out after ${timeoutMs / 1000}s`)));
+    req.on("error", (err) => finish(() => reject(err)));
+    req.end();
+  });
+}
+
 export class RateLimited extends Error {
   url: string;
   constructor(url: string) {
@@ -63,9 +122,11 @@ export class Fetcher {
   private cacheDir: string;
   private pace: Pace;
   private throttle = new Throttle();
-  constructor(cacheDir: string, pace: Pace = PACE.normal) {
+  private ua: string;
+  constructor(cacheDir: string, pace: Pace = PACE.normal, ua: string = UA) {
     this.cacheDir = cacheDir;
     this.pace = pace;
+    this.ua = ua;
   }
 
   get loadTimeoutMs() {
@@ -85,13 +146,9 @@ export class Fetcher {
     let attempt = 0;
     let netErrors = 0;
     while (true) {
-      let res: Fetched & { retryAfter: number };
+      let res: Raw;
       try {
-        res = await this.throttle.run(gap, async () => {
-          const r = await fetch(url, { headers: { "user-agent": UA }, redirect: "follow", signal: AbortSignal.timeout(60_000) });
-          const body = Buffer.from(await r.arrayBuffer());
-          return { status: r.status, contentType: r.headers.get("content-type"), retryAfter: Number(r.headers.get("retry-after")) || 0, body };
-        });
+        res = await this.throttle.run(gap, () => httpGet(url, this.ua));
       } catch (err) {
         if (++netErrors > 4) throw err;
         const ms = 5000 * 2 ** netErrors;
@@ -132,6 +189,27 @@ export class Fetcher {
     q.append("filter", "mimetype:text/html");
     const r = await this.get(`https://web.archive.org/cdx/search/cdx?${q}`);
     if (r.status !== 200) throw new Error(`CDX lookup failed with ${r.status}`);
+    const text = r.body.toString("utf8").trim();
+    if (!text) return [];
+    return parseCdx(JSON.parse(text));
+  }
+
+  async aboutCaptures(domain: string): Promise<Capture[]> {
+    const q = new URLSearchParams({
+      url: `${domain}/*`,
+      output: "json",
+      fl: "timestamp,original",
+      collapse: "urlkey",
+      to: "2011",
+      limit: "300",
+    });
+    q.append("filter", "statuscode:200");
+    q.append("filter", "mimetype:text/html");
+    const sep = "(-|_|%20|\\+)";
+    const arabic = [`%D9%85%D9%86${sep}%D9%86%D8%AD%D9%86`, "%D9%86%D8%A8%D8%B0%D8%A9", `%D8%B9%D9%86${sep}%D8%A7%D9%84%D9%85%D9%88%D9%82%D8%B9`, `%D8%B9%D9%86${sep}%D8%A7%D9%84%D9%85%D9%86%D8%AA%D8%AF%D9%89`, "%D8%AA%D8%B9%D8%B1%D9%8A%D9%81"];
+    q.append("filter", `original:(?i).*(about|who-?we|whoweare|history|intro|profile|nabza|nabtha|${arabic.join("|")}).*`);
+    const r = await this.get(`https://web.archive.org/cdx/search/cdx?${q}`);
+    if (r.status !== 200) return [];
     const text = r.body.toString("utf8").trim();
     if (!text) return [];
     return parseCdx(JSON.parse(text));

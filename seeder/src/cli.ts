@@ -9,11 +9,16 @@ import { Fetcher, RateLimited, pickSnapshots } from "./wayback.ts";
 import { decodeHtml, extract, cleanTitle, hasArabic, guessPlacement } from "./extract.ts";
 import { openBrowser, capture } from "./shots.ts";
 import { PACE, type Pace } from "./pace.ts";
+import { collectArchive, collectWikipedia, type Target, type Item } from "./collect.ts";
+import { draftYears } from "./dossier.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = join(ROOT, "out");
 const STATE = join(OUT, "state.json");
 const CANDIDATES = join(OUT, "candidates.tsv");
+const DOSSIER = join(OUT, "dossier.json");
+const WIKI_UA = "atlal-dossier/0.1 (historical archive research; https://github.com/oldarabicweb/atlal)";
+const WIKI_PACE: Pace = { pageGapMs: 1_500, assetGapMs: 1_500, baseMs: 15_000, maxMs: 120_000, patienceMs: 10 * 60_000 };
 
 type Line = {
   domain: string;
@@ -32,6 +37,9 @@ const HELP = `أطلال seeder
 Usage:
   pnpm seed run <list.txt> [options]     seed every domain in the list
   pnpm seed enrich [options]             add screenshots to drafts made with --no-pages
+  pnpm seed dossier [options]            collect evidence for every entry (about pages,
+                                         founding and copyright years, Wikipedia) and
+                                         send it to the site for review
   pnpm seed candidates [--min N]         show domains discovered through links
   pnpm seed export-candidates <out.txt>  write candidates to a list file
 
@@ -50,7 +58,8 @@ Options:
                      overnight): longer gaps between requests, and when the archive
                      says "too many requests" it pauses up to 30 minutes at a time
                      and keeps trying for up to 3 hours before stopping
-  --redo             process domains already in the state file again
+  --redo             process domains (or, for dossier, entries) already done again
+  --only <x>         dossier: only the entry with this slug or domain
   --dry-run          look up and print, but create nothing
 `;
 
@@ -157,7 +166,6 @@ async function run(listPath: string, opts: { api: string; token: string; maxSnap
           continue;
         }
 
-        const recent = last >= new Date().getFullYear() - 1;
         const snaps = pickSnapshots(caps, opts.maxSnapshots);
         const rep = snaps[Math.min(snaps.length - 1, Math.floor(snaps.length / 3))];
         const raw = opts.pages ? await fetcher.get(rep.raw) : null;
@@ -172,9 +180,7 @@ async function run(listPath: string, opts: { api: string; token: string; maxSnap
           name_ar: name_ar || line.name_latin || title || line.domain,
           name_latin: line.name_latin ?? (!hasArabic(title) && title ? title : ""),
           urls: [`http://${line.domain}`],
-          start_year: first,
-          end_year: recent ? null : last,
-          status: recent ? "unknown" : "archived",
+          ...draftYears(caps),
           subsection: line.subsection ?? guess?.subsection,
           type: line.type ?? guess?.type,
           fields: line.fields,
@@ -290,6 +296,55 @@ async function enrich(opts: { api: string; token: string; maxSnapshots: number; 
   }
 }
 
+async function dossier(opts: { api: string; token: string; pace: Pace; only?: string; redo: boolean }) {
+  const res = await api(opts.api, opts.token, "/api/seed/dossier", {});
+  if (res.status !== 200) throw new Error(`Could not list entries (status ${res.status}).`);
+  let targets = res.body as unknown as Target[];
+  if (opts.only) targets = targets.filter((t) => t.slug === opts.only || t.domains.includes(domainOf(opts.only!)));
+  const done: Record<string, { at: string; found: number; added: number }> = existsSync(DOSSIER) ? JSON.parse(await readFile(DOSSIER, "utf8")) : {};
+  const todo = targets.filter((t) => opts.redo || opts.only || !done[t.slug]);
+  if (todo.length === 0) return console.log("Nothing to collect.");
+  const archive = new Fetcher(join(ROOT, ".cache"), opts.pace);
+  const wiki = new Fetcher(join(ROOT, ".cache"), WIKI_PACE, WIKI_UA);
+  for (const [i, t] of todo.entries()) {
+    const tag = `[${i + 1}/${todo.length}] ${t.slug}`;
+    try {
+      const items: Item[] = [];
+      for (const d of t.domains.slice(0, 2)) items.push(...(await collectArchive(d, archive)));
+      if (t.wikidata_id) items.push(...(await collectWikipedia(t.wikidata_id, wiki)));
+      let added = 0;
+      let refused = 0;
+      for (let k = 0; k < items.length || k === 0; k += 50) {
+        const batch = items.slice(k, k + 50);
+        const sent = await api(opts.api, opts.token, "/api/seed/evidence", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ entry_id: t.id, items: batch }),
+        });
+        if (sent.status !== 200) throw new Error(`the site refused the evidence (status ${sent.status})`);
+        added += Number(sent.body.added ?? 0);
+        refused += batch.length - Number(sent.body.received ?? 0);
+      }
+      if (refused) console.warn(`  the site dropped ${refused} malformed items`);
+      done[t.slug] = { at: new Date().toISOString(), found: items.length, added };
+      const years = items.filter((x) => x.year).map((x) => x.year as number);
+      const earliest = years.length ? Math.min(...years) : null;
+      const hint = earliest ? `, earliest year mentioned ${earliest}${t.start_year ? ` (ours ${t.start_year})` : ""}` : "";
+      const kinds = ["about", "founding", "copyright", "wikipedia", "reference"].map((k) => `${items.filter((x) => x.kind === k).length} ${k}`).join(", ");
+      console.log(`${tag}: ${items.length} found (${kinds}), ${added} new${hint}`);
+    } catch (err) {
+      if (err instanceof RateLimited) {
+        console.error(`\n${tag}: stopped. ${err.message}. Run dossier again later.`);
+        break;
+      }
+      console.error(`${tag}: failed: ${(err as Error).message}`);
+    } finally {
+      await mkdir(OUT, { recursive: true });
+      await writeFile(DOSSIER, JSON.stringify(done, null, 2));
+    }
+  }
+}
+
 function pickEvenly<T>(arr: T[], n: number): T[] {
   if (n <= 0 || arr.length === 0) return [];
   if (arr.length <= n) return arr;
@@ -329,6 +384,7 @@ async function main() {
       "no-pages": { type: "boolean" },
       slow: { type: "boolean" },
       min: { type: "string" },
+      only: { type: "string" },
       help: { type: "boolean", short: "h" },
     },
   });
@@ -356,6 +412,15 @@ async function main() {
       maxSnapshots: Number(values["max-snapshots"] ?? 10),
       shots: Number(values.shots ?? 3),
       pace: values.slow ? PACE.slow : PACE.normal,
+    });
+  } else if (cmd === "dossier") {
+    const apiBase = apiBaseOf(values.api);
+    await dossier({
+      api: apiBase,
+      token: await readToken(values.token, apiBase),
+      pace: values.slow ? PACE.slow : PACE.normal,
+      only: values.only,
+      redo: !!values.redo,
     });
   } else if (cmd === "candidates") {
     const rows = await candidates(Number(values.min ?? 1));

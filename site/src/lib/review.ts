@@ -15,7 +15,7 @@ export type CheckRow = {
   findings: Finding[];
 };
 
-type Raw = Omit<CheckInput, "domains" | "sources" | "facts"> & {
+type Raw = Omit<CheckInput, "domains" | "sources" | "facts" | "evidence"> & {
   id: number;
   slug: string;
   name_ar: string;
@@ -23,6 +23,7 @@ type Raw = Omit<CheckInput, "domains" | "sources" | "facts"> & {
   state: string;
   domains_json: string;
   sources_json: string;
+  evidence_json: string;
   f_inception: number | null;
   f_dissolved: number | null;
   f_websites: string | null;
@@ -41,6 +42,7 @@ export async function loadChecks(): Promise<CheckRow[]> {
           (SELECT CAST(substr(MAX(captured_at), 1, 4) AS INTEGER) FROM archive_links a WHERE a.entry_id = e.id) AS last_capture_year,
           (SELECT json_group_array(domain) FROM entry_urls u WHERE u.entry_id = e.id) AS domains_json,
           (SELECT json_group_array(json_object('text', s.text, 'url', s.url)) FROM sources s WHERE s.entry_id = e.id) AS sources_json,
+          (SELECT json_group_array(json_object('state', v.state, 'year', v.year)) FROM evidence v WHERE v.entry_id = e.id) AS evidence_json,
           f.inception AS f_inception, f.dissolved AS f_dissolved, f.websites AS f_websites,
           COALESCE(NULLIF(f.label_ar, ''), f.label_en) AS f_label
          FROM entries e
@@ -61,7 +63,7 @@ export async function loadChecks(): Promise<CheckRow[]> {
       state: r.state,
       wikidata_id: r.wikidata_id,
       label: r.f_label ?? "",
-      findings: checkEntry({ ...r, domains: JSON.parse(r.domains_json), sources: JSON.parse(r.sources_json), facts }),
+      findings: checkEntry({ ...r, domains: JSON.parse(r.domains_json), sources: JSON.parse(r.sources_json), evidence: JSON.parse(r.evidence_json), facts }),
     };
   });
 }

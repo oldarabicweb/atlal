@@ -11,6 +11,9 @@ const MSG: Record<string, string> = {
   status_conflict: "الحالة تخالف السنوات، مثل موقع يعمل وله سنة نهاية.",
   no_start: "لا توجد سنة بداية.",
   only_archive_source: "لا مصدر له إلا أرشيف الإنترنت.",
+  story_unsourced: "له نبذة أو قصة، ولا مصدر يسندها إلا أرشيف الإنترنت.",
+  evidence_pending: "{count} دليل بانتظار المراجعة.",
+  evidence_earlier_start: "دليل من ذلك الوقت يذكر عام {year}، وسنة البداية عندنا {ours}.",
   exact_without_source: "سنة البداية مدخلة كسنة دقيقة بلا مصدر يثبتها.",
   no_summary: "لا توجد نبذة.",
   no_story: "لا توجد قصة.",
@@ -88,7 +91,7 @@ const count = (lv: Level) => rows.reduce((n, r) => n + r.findings.filter((x) => 
   <section class="box">
     <div class="box-head"><span>فحص الدقة</span><small>{num(rows.length)} مدخل · {num(count("error"))} خطأ · {num(count("warn"))} تنبيه</small></div>
     <div class="box-body">
-      <p class="t-desc">يقارن الفحص كل مدخل بأول وآخر لقطة له في أرشيف الإنترنت، وبويكي بيانات إن كان مربوطا بها. النتائج اقتراحات لمراجع بشري، ولا يغير الفحص شيئا بنفسه. وقد تخطئ ويكي بيانات أيضا.</p>
+      <p class="t-desc">يقارن الفحص كل مدخل بأول وآخر لقطة له في أرشيف الإنترنت، وبالأدلة التي جمعت له، وبويكي بيانات إن كان مربوطا بها. النتائج اقتراحات لمراجع بشري، ولا يغير الفحص شيئا بنفسه. وقد تخطئ ويكي بيانات أيضا.</p>
       <div class="btn-row">
         <form method="post" style="display:inline"><input type="hidden" name="action" value="refresh" /><button class="btn" type="submit">حدث بيانات ويكي بيانات</button></form>
         {showAll ? <a class="btn" href="/admin/checks">اعرض ما فيه أخطاء أو تنبيهات فقط</a> : <a class="btn" href="/admin/checks?show=all">اعرض كل المداخل</a>}
@@ -112,7 +115,7 @@ const count = (lv: Level) => rows.reduce((n, r) => n + r.findings.filter((x) => 
               <td>
                 {r.findings.length === 0 ? <span class="t-desc">لا شيء</span> : (
                   <ul class="findings">
-                    {r.findings.map((x) => <li class={`check-${x.level}`}><b>{LEVEL[x.level]}:</b> {say(x)}</li>)}
+                    {r.findings.map((x) => <li class={`check-${x.level}`}><b>{LEVEL[x.level]}:</b> {say(x)}{x.code.startsWith("evidence_") && <> <a href={`/admin/evidence?entry=${r.id}`}>راجع الأدلة</a></>}</li>)}
                   </ul>
                 )}
               </td>

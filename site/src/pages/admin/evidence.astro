@@ -1,0 +1,120 @@
+---
+import Base from "../../layouts/Base.astro";
+import { evidenceSummary, entryEvidence, entryBrief, decideEvidence } from "../../lib/evidence";
+import { invalidate } from "../../lib/cache";
+import { num, safeLink } from "../../lib/format";
+
+const KIND: Record<string, string> = {
+  founding: "عبارة عن البداية",
+  copyright: "سطر حقوق النشر",
+  about: "صفحة التعريف",
+  wikipedia: "ويكيبيديا",
+  reference: "مرجع تذكره ويكيبيديا",
+};
+const STATE: Record<string, string> = { pending: "بانتظار المراجعة", accepted: "مقبول", rejected: "مرفوض" };
+
+let flash = "";
+if (Astro.request.method === "POST") {
+  const f = await Astro.request.formData();
+  const action = String(f.get("action") ?? "");
+  const ids = f.getAll("id").map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  const state = action === "accept" ? "accepted" : action === "reject" ? "rejected" : action === "undo" ? "pending" : null;
+  if (state && ids.length) {
+    const slugs = new Set<string>();
+    for (const id of ids) {
+      const r = await decideEvidence(id, state);
+      if (r?.published) slugs.add(r.slug);
+    }
+    if (slugs.size) await invalidate(Astro as never, [...slugs]);
+    flash = state === "accepted" ? "قبل الدليل وأضيف إلى مصادر المدخل." : state === "rejected" ? `رفض ${num(ids.length)} دليل، وأزيل ما كان مقبولا منه من المصادر.` : "أعيد الدليل إلى المراجعة، وأزيل من المصادر إن لم يعتمد عليه دليل مقبول آخر.";
+  }
+}
+
+const entryId = Number(Astro.url.searchParams.get("entry")) || 0;
+const entry = entryId ? await entryBrief(entryId) : null;
+const items = entry ? await entryEvidence(entry.id) : [];
+const summary = entry ? [] : await evidenceSummary();
+const pendingRefs = items.filter((x) => x.kind === "reference" && x.state === "pending");
+const title = entry ? `أدلة: ${entry.name_ar}` : "الأدلة";
+const year = (s: string) => (s ? num(s.slice(0, 4)) : "");
+---
+<Base title={title} crumbs={[{ href: "/admin", label: "لوحة المراجعة" }, ...(entry ? [{ href: "/admin/evidence", label: "الأدلة" }, { label: entry.name_ar }] : [{ label: "الأدلة" }])]} noindex reading>
+  {flash && <div class="notice ok">{flash}</div>}
+  {!entry && (
+    <section class="box">
+      <div class="box-head"><span>الأدلة</span></div>
+      <div class="box-body">
+        <p class="t-desc">يجمع أمر <code>pnpm seed dossier</code> أدلة كل مدخل: صفحات التعريف بالموقع وسطور حقوق النشر وعبارات البداية من نسخه المؤرشفة، وما تقوله ويكيبيديا ومراجعها. راجع كل دليل: المقبول يضاف إلى مصادر المدخل، وتكتب القصة مما قبل فقط.</p>
+      </div>
+      {summary.length === 0 ? <div class="empty">لا أدلة بعد. شغل جامع الأدلة أولا.</div> : (
+        <table class="grid stack">
+          <thead><tr><th>المدخل</th><th>بانتظار المراجعة</th><th>مقبول</th><th>مرفوض</th></tr></thead>
+          <tbody>
+            {summary.map((r) => (
+              <tr>
+                <td><a class="t-title" href={`/admin/evidence?entry=${r.id}`}>{r.name_ar}</a>{r.name_latin && <span class="t-desc" dir="ltr"> ({r.name_latin})</span>}</td>
+                <td>{r.pending ? <b>{num(r.pending)}</b> : num(0)}</td>
+                <td>{num(r.accepted)}</td>
+                <td>{num(r.rejected)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  )}
+  {entry && (
+    <>
+      <section class="box">
+        <div class="box-head"><span>{entry.name_ar}</span><small><a href={`/admin/e/${entry.id}`}>حرر المدخل</a> · <a href={`/e/${entry.slug}`}>صفحته</a></small></div>
+        <div class="box-body">
+          <p><b>سنة البداية عندنا:</b> {entry.start_year ? `${num(entry.start_year)}${entry.start_approx ? " (تقريبية)" : ""}` : "غير معروفة"}</p>
+          <p><b>النبذة:</b></p>
+          <div class="quote" dir="auto">{entry.summary || "لا توجد."}</div>
+          {entry.story_md && (<><p><b>القصة:</b></p><div class="quote" dir="auto">{entry.story_md}</div></>)}
+        </div>
+      </section>
+      <section class="box">
+        <div class="box-head"><span>الأدلة</span><small>{num(items.length)}</small></div>
+        {pendingRefs.length > 1 && (
+          <div class="box-body">
+            <form method="post">
+              <input type="hidden" name="action" value="reject" />
+              {pendingRefs.map((x) => <input type="hidden" name="id" value={x.id} />)}
+              <button class="btn" type="submit">ارفض كل المراجع المعلقة ({num(pendingRefs.length)})</button>
+            </form>
+          </div>
+        )}
+        {items.length === 0 ? <div class="empty">لا أدلة لهذا المدخل.</div> : (
+          <table class="grid stack">
+            <thead><tr><th>النوع</th><th>الدليل</th><th>الحالة</th></tr></thead>
+            <tbody>
+              {items.map((x) => (
+                <tr>
+                  <td>
+                    <b>{KIND[x.kind] ?? x.kind}</b>
+                    {x.year && <div>السنة المذكورة: <b>{num(x.year)}</b></div>}
+                    {x.captured && <div class="t-desc">نسخة أرشيف {year(x.captured)}</div>}
+                  </td>
+                  <td>
+                    {x.quote && <div class="quote" dir="auto">{x.quote}</div>}
+                    {safeLink(x.url) && <div><a href={safeLink(x.url)} rel="nofollow noopener" target="_blank" dir="ltr">{x.url.length > 90 ? `${x.url.slice(0, 90)}…` : x.url}</a></div>}
+                  </td>
+                  <td>
+                    <span class={`ev-${x.state}`}>{STATE[x.state]}</span>
+                    <form method="post" class="btn-row">
+                      <input type="hidden" name="id" value={x.id} />
+                      {x.state !== "accepted" && <button class="btn" type="submit" name="action" value="accept">اقبل</button>}
+                      {x.state !== "rejected" && <button class="btn" type="submit" name="action" value="reject">ارفض</button>}
+                      {x.state !== "pending" && <button class="btn" type="submit" name="action" value="undo">أعده للمراجعة</button>}
+                    </form>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+    </>
+  )}
+</Base>

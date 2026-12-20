@@ -349,3 +349,6 @@ ul.findings li { margin: 2px 0; }
 .check-error b { color: var(--bad); }
 .check-warn b { color: var(--warn); }
 .check-info b { color: var(--muted); }
+.ev-pending { color: var(--warn); font-weight: bold; }
+.ev-accepted { color: var(--ok); font-weight: bold; }
+.ev-rejected { color: var(--muted); }

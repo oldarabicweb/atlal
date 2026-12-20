@@ -18,10 +18,29 @@ const base: CheckInput = {
   sources: [{ text: "مقال", url: "https://example.org/maktoob" }],
   wikidata_id: "Q6740419",
   facts: { inception: 1999, dissolved: 2009, websites: ["https://www.maktoob.com/"] },
+  evidence: [],
 };
 const codes = (x: Partial<CheckInput>) => checkEntry({ ...base, ...x }).map((f) => f.code).sort();
 
 describe("checkEntry", () => {
+  it("flags a story or summary that rests on no source", () => {
+    expect(codes({ sources: [] })).toContain("story_unsourced");
+    expect(codes({ sources: [] })).not.toContain("only_archive_source");
+    expect(codes({ sources: [], summary: "", story_md: "" })).toContain("only_archive_source");
+    expect(codes({ sources: [], summary: "", story_md: "" })).not.toContain("story_unsourced");
+    expect(codes({})).not.toContain("story_unsourced");
+  });
+  it("counts evidence waiting for review", () => {
+    const f = checkEntry({ ...base, evidence: [{ state: "pending", year: null }, { state: "pending", year: 1998 }, { state: "accepted", year: null }] });
+    expect(f).toContainEqual({ level: "warn", code: "evidence_pending", vars: { count: 2 } });
+    expect(codes({ evidence: [{ state: "accepted", year: null }, { state: "rejected", year: null }] })).not.toContain("evidence_pending");
+  });
+  it("flags evidence from the time that gives an earlier start year", () => {
+    const f = checkEntry({ ...base, evidence: [{ state: "accepted", year: 1998 }, { state: "pending", year: 1997 }, { state: "rejected", year: 1990 }] });
+    expect(f).toContainEqual({ level: "warn", code: "evidence_earlier_start", vars: { year: 1997, ours: 1999 } });
+    expect(codes({ evidence: [{ state: "accepted", year: 1999 }, { state: "accepted", year: 2003 }] })).not.toContain("evidence_earlier_start");
+    expect(codes({ start_year: null, evidence: [{ state: "accepted", year: 1998 }] })).not.toContain("evidence_earlier_start");
+  });
   it("finds nothing in a complete, consistent entry", () => {
     expect(checkEntry(base)).toEqual([]);
   });
@@ -40,13 +59,16 @@ describe("checkEntry", () => {
     expect(codes({ screenshots: 0 })).toContain("no_shots");
   });
   it("flags entries whose only source is the archive", () => {
-    expect(codes({ sources: [{ text: "Wayback Machine", url: "https://web.archive.org/web/*/maktoob.com" }] })).toContain("only_archive_source");
-    expect(codes({ sources: [] })).toContain("only_archive_source");
+    const bare = { summary: "", story_md: "" };
+    expect(codes({ ...bare, sources: [{ text: "Wayback Machine", url: "https://web.archive.org/web/*/maktoob.com" }] })).toContain("only_archive_source");
+    expect(codes({ ...bare, sources: [] })).toContain("only_archive_source");
   });
   it("counts a specific archived document as a real source", () => {
+    const bare = { summary: "", story_md: "" };
     const doc = [{ text: "إعلان المجموعة", url: "https://web.archive.org/web/20040609000000/http://eglug.org/node/1" }];
-    expect(codes({ sources: doc })).not.toContain("only_archive_source");
-    expect(codes({ sources: [{ text: "", url: "https://web.archive.org/web/*/eglug.org*" }] })).toContain("only_archive_source");
+    expect(codes({ ...bare, sources: doc })).not.toContain("only_archive_source");
+    expect(codes({ sources: doc })).not.toContain("story_unsourced");
+    expect(codes({ ...bare, sources: [{ text: "", url: "https://web.archive.org/web/*/eglug.org*" }] })).toContain("only_archive_source");
   });
   it("flags an exact year with no real source", () => {
     expect(codes({ start_approx: 0, sources: [] })).toContain("exact_without_source");

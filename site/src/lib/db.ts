@@ -248,7 +248,9 @@ export async function listEntries(f: ListFilters): Promise<{ items: ListItem[]; 
     params.push(f.status);
   }
   if (f.from) {
-    where.push("COALESCE(e.end_year, CASE WHEN e.still_active = 1 THEN 9999 END, e.start_year) >= ?");
+    where.push(
+      "COALESCE(e.end_year, CASE WHEN e.still_active = 1 THEN 9999 END, (SELECT CAST(substr(MAX(a.captured_at), 1, 4) AS INTEGER) FROM archive_links a WHERE a.entry_id = e.id), e.start_year) >= ?"
+    );
     params.push(f.from);
   }
   if (f.to) {
@@ -638,6 +640,7 @@ export async function purgeEntry(id: number, note: string, opts: { deleteRow?: b
     db().prepare("DELETE FROM entry_urls WHERE entry_id = ?").bind(id),
     db().prepare("DELETE FROM archive_links WHERE entry_id = ?").bind(id),
     db().prepare("DELETE FROM sources WHERE entry_id = ?").bind(id),
+    db().prepare("DELETE FROM evidence WHERE entry_id = ?").bind(id),
     db().prepare("DELETE FROM relations WHERE from_entry = ? OR to_entry = ?").bind(id, id),
     db().prepare("UPDATE revisions SET snapshot_json = '{}', removal_note = ? WHERE entry_id = ?").bind(note, id),
     db().prepare("UPDATE submissions SET payload_json = '{}', note = ? WHERE entry_id = ?").bind(note, id),
@@ -652,6 +655,7 @@ export async function redactText(id: number, needle: string, note: string) {
     db().prepare("UPDATE entry_texts SET name = REPLACE(name, ?1, ?2), summary = REPLACE(summary, ?1, ?2), story_md = REPLACE(story_md, ?1, ?2) WHERE entry_id = ?3").bind(needle, mask, id),
     db().prepare("UPDATE memories SET body = REPLACE(body, ?1, ?2) WHERE entry_id = ?3").bind(needle, mask, id),
     db().prepare("UPDATE sources SET text = REPLACE(text, ?1, ?2), url = REPLACE(url, ?1, ?2) WHERE entry_id = ?3").bind(needle, mask, id),
+    db().prepare("UPDATE evidence SET quote = REPLACE(quote, ?1, ?2), url = REPLACE(url, ?1, ?2) WHERE entry_id = ?3").bind(needle, mask, id),
     db().prepare("UPDATE screenshots SET caption = REPLACE(caption, ?1, ?2) WHERE entry_id = ?3").bind(needle, mask, id),
     db()
       .prepare("UPDATE revisions SET snapshot_json = REPLACE(snapshot_json, ?1, ?2), removal_note = COALESCE(removal_note || ' | ', '') || ?4 WHERE entry_id = ?3 AND INSTR(snapshot_json, ?1) > 0")
