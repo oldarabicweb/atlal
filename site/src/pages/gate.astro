@@ -2,6 +2,7 @@
 import "../styles/site.css";
 import { passGate, safeLocal } from "../lib/auth";
 import Logo from "../components/Logo.astro";
+import ThemeScript from "../components/ThemeScript.astro";
 
 let failed = false;
 const safeNext = safeLocal(Astro.url.searchParams.get("next"));
@@ -22,6 +23,7 @@ if (Astro.request.method === "POST") {
     <title>أطلال</title>
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <ThemeScript />
   </head>
   <body>
     <header class="site-head"><div class="wrap"><span class="logo"><Logo height={30} /><small>ذاكرة الويب العربي القديم</small></span></div></header>

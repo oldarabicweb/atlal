@@ -1,0 +1,23 @@
+<script is:inline>
+  (function () {
+    var root = document.documentElement;
+    var media = window.matchMedia("(prefers-color-scheme: dark)");
+    function stored() {
+      try { return localStorage.getItem("atlal-theme"); } catch (e) { return null; }
+    }
+    function apply() {
+      var s = stored();
+      root.dataset.theme = s === "dark" || s === "light" ? s : media.matches ? "dark" : "light";
+    }
+    apply();
+    media.addEventListener("change", apply);
+    window.atlalToggleTheme = function () {
+      var next = root.dataset.theme === "dark" ? "light" : "dark";
+      try {
+        if (next === (media.matches ? "dark" : "light")) localStorage.removeItem("atlal-theme");
+        else localStorage.setItem("atlal-theme", next);
+      } catch (e) {}
+      root.dataset.theme = next;
+    };
+  })();
+</script>
