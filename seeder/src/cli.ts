@@ -8,6 +8,7 @@ import { domainOf, SCOPE_END_YEAR } from "@atlal/shared";
 import { Fetcher, RateLimited, pickSnapshots } from "./wayback.ts";
 import { decodeHtml, extract, cleanTitle, hasArabic, guessPlacement } from "./extract.ts";
 import { openBrowser, capture } from "./shots.ts";
+import { PACE, type Pace } from "./pace.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = join(ROOT, "out");
@@ -45,6 +46,10 @@ Options:
   --shots N          screenshots per entry (default 3, 0 to skip)
   --no-pages         skip downloading archived pages and screenshots (use when the
                      archive is rate limiting), then run enrich later
+  --slow             much slower and more patient pacing for long runs (for example
+                     overnight): longer gaps between requests, and when the archive
+                     says "too many requests" it pauses up to 30 minutes at a time
+                     and keeps trying for up to 3 hours before stopping
   --redo             process domains already in the state file again
   --dry-run          look up and print, but create nothing
 `;
@@ -107,10 +112,10 @@ async function recordCandidates(from: string, domains: string[], known: Set<stri
   await appendFile(CANDIDATES, fresh.map((d) => `${d}\t${from}\n`).join(""));
 }
 
-async function run(listPath: string, opts: { api: string; token: string; maxSnapshots: number; shots: number; redo: boolean; dryRun: boolean; pages: boolean }) {
+async function run(listPath: string, opts: { api: string; token: string; maxSnapshots: number; shots: number; redo: boolean; dryRun: boolean; pages: boolean; pace: Pace }) {
   const lines = (await readFile(listPath, "utf8")).split(/\r?\n/).map(parseLine).filter((l): l is Line => !!l);
   const state = await loadState();
-  const fetcher = new Fetcher(join(ROOT, ".cache"));
+  const fetcher = new Fetcher(join(ROOT, ".cache"), opts.pace);
   const known = new Set([...Object.keys(state), ...lines.map((l) => l.domain)]);
   let browser: Awaited<ReturnType<typeof openBrowser>> | null = null;
   const summary: Record<string, number> = {};
@@ -202,7 +207,7 @@ async function run(listPath: string, opts: { api: string; token: string; maxSnap
 
         if (opts.pages && opts.shots > 0) {
           browser ??= await openBrowser();
-          await uploadShots(browser, opts, id, snaps);
+          await uploadShots(browser, fetcher, opts, id, snaps);
         }
         state[line.domain] = { at: new Date().toISOString(), result: "created", id, slug: created.body.slug as string, first, last, pages: opts.pages && opts.shots > 0 };
         bump("created");
@@ -228,6 +233,7 @@ async function run(listPath: string, opts: { api: string; token: string; maxSnap
 
 async function uploadShots(
   browser: Awaited<ReturnType<typeof openBrowser>>,
+  fetcher: Fetcher,
   opts: { api: string; token: string; shots: number },
   id: number,
   snaps: ReturnType<typeof pickSnapshots>
@@ -235,7 +241,7 @@ async function uploadShots(
   const shotSnaps = snaps.length <= opts.shots ? snaps : [snaps[0], ...pickEvenly(snaps.slice(1, -1), opts.shots - 2), snaps[snaps.length - 1]].slice(0, opts.shots);
   let n = 0;
   for (const s of shotSnaps) {
-    const shot = await capture(browser, s.frame);
+    const shot = await capture(browser, s.frame, fetcher);
     if (!shot) continue;
     const q = new URLSearchParams({ entry: String(id), year: s.captured_at.slice(0, 4), source: s.url, w: String(shot.width), h: String(shot.height) });
     const up = await api(opts.api, opts.token, `/api/seed/screenshot?${q}`, { method: "POST", headers: { "content-type": "image/webp" }, body: new Uint8Array(shot.webp) });
@@ -245,11 +251,11 @@ async function uploadShots(
   return n;
 }
 
-async function enrich(opts: { api: string; token: string; maxSnapshots: number; shots: number }) {
+async function enrich(opts: { api: string; token: string; maxSnapshots: number; shots: number; pace: Pace }) {
   const state = await loadState();
   const todo = Object.entries(state).filter(([, v]) => v.result === "created" && v.pages === false && v.id);
   if (todo.length === 0) return console.log("Nothing to enrich.");
-  const fetcher = new Fetcher(join(ROOT, ".cache"));
+  const fetcher = new Fetcher(join(ROOT, ".cache"), opts.pace);
   const known = new Set(Object.keys(state));
   const browser = await openBrowser();
   try {
@@ -266,7 +272,7 @@ async function enrich(opts: { api: string; token: string; maxSnapshots: number; 
           await recordCandidates(domain, info.outbound, known);
           info.outbound.forEach((d) => known.add(d));
         }
-        const n = await uploadShots(browser, opts, entry.id!, snaps);
+        const n = await uploadShots(browser, fetcher, opts, entry.id!, snaps);
         state[domain] = { ...entry, pages: true, at: new Date().toISOString() };
         console.log(`${tag}: ${n} screenshots added`);
       } catch (err) {
@@ -321,6 +327,7 @@ async function main() {
       redo: { type: "boolean" },
       "dry-run": { type: "boolean" },
       "no-pages": { type: "boolean" },
+      slow: { type: "boolean" },
       min: { type: "string" },
       help: { type: "boolean", short: "h" },
     },
@@ -339,10 +346,17 @@ async function main() {
       redo: !!values.redo,
       dryRun,
       pages: !values["no-pages"],
+      pace: values.slow ? PACE.slow : PACE.normal,
     });
   } else if (cmd === "enrich") {
     const apiBase = apiBaseOf(values.api);
-    await enrich({ api: apiBase, token: await readToken(values.token, apiBase), maxSnapshots: Number(values["max-snapshots"] ?? 10), shots: Number(values.shots ?? 3) });
+    await enrich({
+      api: apiBase,
+      token: await readToken(values.token, apiBase),
+      maxSnapshots: Number(values["max-snapshots"] ?? 10),
+      shots: Number(values.shots ?? 3),
+      pace: values.slow ? PACE.slow : PACE.normal,
+    });
   } else if (cmd === "candidates") {
     const rows = await candidates(Number(values.min ?? 1));
     for (const [d, from] of rows) console.log(`${d}\t${from.size}\t${[...from].slice(0, 5).join(", ")}`);

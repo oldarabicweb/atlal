@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { PACE, Throttle, backoffMs, type Pace } from "./pace.ts";
 
 export type Capture = { timestamp: string; original: string; year: number };
 export type Snapshot = { url: string; raw: string; frame: string; captured_at: string; label: "first" | "last" | "year"; timestamp: string; original: string };
@@ -56,22 +57,22 @@ export class RateLimited extends Error {
   }
 }
 
+export type Fetched = { status: number; contentType: string | null; body: Buffer };
+
 export class Fetcher {
-  private last = 0;
   private cacheDir: string;
-  private delayMs: number;
-  constructor(cacheDir: string, delayMs = 6000) {
+  private pace: Pace;
+  private throttle = new Throttle();
+  constructor(cacheDir: string, pace: Pace = PACE.normal) {
     this.cacheDir = cacheDir;
-    this.delayMs = delayMs;
+    this.pace = pace;
   }
 
-  private async wait() {
-    const gap = Date.now() - this.last;
-    if (gap < this.delayMs) await new Promise((r) => setTimeout(r, this.delayMs - gap));
-    this.last = Date.now();
+  get loadTimeoutMs() {
+    return this.pace.patienceMs;
   }
 
-  async get(url: string): Promise<{ status: number; contentType: string | null; body: Buffer }> {
+  async get(url: string, kind: "page" | "asset" = "page"): Promise<Fetched> {
     const key = createHash("sha1").update(url).digest("hex");
     const metaPath = join(this.cacheDir, `${key}.json`);
     const bodyPath = join(this.cacheDir, `${key}.bin`);
@@ -79,35 +80,43 @@ export class Fetcher {
       const meta = JSON.parse(await readFile(metaPath, "utf8"));
       return { ...meta, body: await readFile(bodyPath) };
     } catch {}
+    const started = Date.now();
+    const gap = kind === "page" ? this.pace.pageGapMs : this.pace.assetGapMs;
     let attempt = 0;
+    let netErrors = 0;
     while (true) {
-      await this.wait();
+      let res: Fetched & { retryAfter: number };
       try {
-        const res = await fetch(url, { headers: { "user-agent": UA }, redirect: "follow", signal: AbortSignal.timeout(60_000) });
-        if (res.status === 429 && attempt >= 4) throw new RateLimited(url);
-        if ((res.status === 429 || res.status >= 500) && attempt < 5) {
-          attempt++;
-          const retryAfter = Number(res.headers.get("retry-after")) || 0;
-          const backoff = Math.max(15000 * 2 ** attempt, retryAfter * 1000);
-          console.warn(`  ${res.status} from archive for ${url.slice(0, 110)}, waiting ${backoff / 1000}s`);
-          await new Promise((r) => setTimeout(r, backoff));
-          continue;
-        }
-        const body = Buffer.from(await res.arrayBuffer());
-        const out = { status: res.status, contentType: res.headers.get("content-type") };
-        if ((res.status >= 200 && res.status < 400) || res.status === 404) {
-          await mkdir(this.cacheDir, { recursive: true });
-          await writeFile(metaPath, JSON.stringify(out));
-          await writeFile(bodyPath, body);
-        }
-        return { ...out, body };
+        res = await this.throttle.run(gap, async () => {
+          const r = await fetch(url, { headers: { "user-agent": UA }, redirect: "follow", signal: AbortSignal.timeout(60_000) });
+          const body = Buffer.from(await r.arrayBuffer());
+          return { status: r.status, contentType: r.headers.get("content-type"), retryAfter: Number(r.headers.get("retry-after")) || 0, body };
+        });
       } catch (err) {
-        if (err instanceof RateLimited || attempt >= 4) throw err;
-        attempt++;
-        const backoff = 5000 * 2 ** attempt;
-        console.warn(`  network error (${(err as Error).message}), retrying in ${backoff / 1000}s`);
-        await new Promise((r) => setTimeout(r, backoff));
+        if (++netErrors > 4) throw err;
+        const ms = 5000 * 2 ** netErrors;
+        console.warn(`  network error (${(err as Error).message}), retrying in ${ms / 1000}s`);
+        await new Promise((r) => setTimeout(r, ms));
+        continue;
       }
+      if (res.status === 429 || res.status >= 500) {
+        attempt++;
+        const ms = backoffMs(attempt, res.retryAfter, this.pace);
+        if (Date.now() - started + ms > this.pace.patienceMs) {
+          if (res.status === 429) throw new RateLimited(url);
+          return { status: res.status, contentType: res.contentType, body: res.body };
+        }
+        console.warn(`  ${res.status} from archive for ${url.slice(0, 110)}, pausing all requests for ${Math.round(ms / 1000)}s`);
+        this.throttle.coolDown(ms);
+        continue;
+      }
+      const out = { status: res.status, contentType: res.contentType };
+      if ((res.status >= 200 && res.status < 400) || res.status === 404) {
+        await mkdir(this.cacheDir, { recursive: true });
+        await writeFile(metaPath, JSON.stringify(out));
+        await writeFile(bodyPath, res.body);
+      }
+      return { ...out, body: res.body };
     }
   }
 
