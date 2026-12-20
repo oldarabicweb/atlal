@@ -8,6 +8,7 @@ import {
 } from "../../../lib/db";
 import { parseEntryForm, validateEntry, scopeWarning } from "../../../lib/forms";
 import { invalidate } from "../../../lib/cache";
+import { putFile } from "../../../lib/files";
 import { num, fileUrl } from "../../../lib/format";
 
 const id = Number(Astro.params.id);
@@ -69,12 +70,12 @@ if (Astro.request.method === "POST") {
   } else if (action === "upload") {
     const file = f.get("file");
     if (file instanceof File && file.size > 0) {
-      if (file.size > 3 * 1024 * 1024) errors = ["حجم الصورة أكبر من ٣ م.ب."];
+      if (file.size > 2 * 1024 * 1024) errors = ["حجم الصورة أكبر من ٢ م.ب."];
       else if (!/^image\/(webp|png|jpeg|gif)$/.test(file.type)) errors = ["نوع الصورة غير مدعوم."];
       else {
         const ext = file.type.split("/")[1].replace("jpeg", "jpg");
         const key = `shots/${id}/${crypto.randomUUID()}.${ext}`;
-        await env.FILES.put(key, await file.arrayBuffer(), { httpMetadata: { contentType: file.type } });
+        await putFile(key, await file.arrayBuffer(), file.type);
         const yr = Number(f.get("year"));
         await addScreenshot(id, { r2_key: key, caption: String(f.get("caption") ?? ""), year: yr >= 1980 && yr <= 2030 ? yr : null, source_url: String(f.get("source_url") ?? "") }, uid);
         await invalidate(Astro as never, [current.slug]);

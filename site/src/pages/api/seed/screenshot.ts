@@ -2,6 +2,7 @@ import type { APIRoute } from "astro";
 import { env } from "cloudflare:workers";
 import { bearerOk } from "../../../lib/auth";
 import { addScreenshot } from "../../../lib/db";
+import { putFile } from "../../../lib/files";
 
 export const POST: APIRoute = async ({ request, url }) => {
   if (!bearerOk(request)) return new Response("unauthorized", { status: 401 });
@@ -11,10 +12,10 @@ export const POST: APIRoute = async ({ request, url }) => {
   const type = request.headers.get("content-type") ?? "";
   if (!/^image\/(webp|png|jpeg)$/.test(type)) return new Response("unsupported type", { status: 415 });
   const buf = await request.arrayBuffer();
-  if (buf.byteLength > 3 * 1024 * 1024) return new Response("too large", { status: 413 });
+  if (buf.byteLength > 2 * 1024 * 1024) return new Response("too large", { status: 413 });
   const ext = type.split("/")[1].replace("jpeg", "jpg");
   const key = `shots/${entryId}/${crypto.randomUUID()}.${ext}`;
-  await env.FILES.put(key, buf, { httpMetadata: { contentType: type } });
+  await putFile(key, buf, type);
   const year = Number(url.searchParams.get("year"));
   await addScreenshot(entryId, {
     r2_key: key,

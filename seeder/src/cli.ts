@@ -38,8 +38,8 @@ List format, one per line (only the domain is required):
 Lines starting with # are ignored.
 
 Options:
-  --api <url>        site URL (default http://localhost:4321 or ATLAL_API)
-  --token <token>    admin token (default ATLAL_TOKEN or ../site/.dev.vars)
+  --api <url>        site URL (default https://atlal.saeed.cool or ATLAL_API)
+  --token <token>    admin token (default ATLAL_TOKEN, or site/.prod.vars, or site/.dev.vars for localhost)
   --max-snapshots N  archive links per entry (default 10)
   --shots N          screenshots per entry (default 3, 0 to skip)
   --redo             process domains already in the state file again
@@ -75,10 +75,11 @@ async function saveState(s: State) {
   await writeFile(STATE, JSON.stringify(s, null, 2));
 }
 
-async function readToken(explicit?: string): Promise<string> {
+async function readToken(explicit: string | undefined, apiBase: string): Promise<string> {
   if (explicit) return explicit;
   if (process.env.ATLAL_TOKEN) return process.env.ATLAL_TOKEN;
-  const vars = join(ROOT, "..", "site", ".dev.vars");
+  const local = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(apiBase);
+  const vars = join(ROOT, "..", "site", local ? ".dev.vars" : ".prod.vars");
   if (existsSync(vars)) {
     const m = (await readFile(vars, "utf8")).match(/^ADMIN_TOKEN=(.+)$/m);
     if (m) return m[1].trim();
@@ -261,9 +262,10 @@ async function main() {
   if (cmd === "run") {
     if (!arg) return console.log(HELP);
     const dryRun = !!values["dry-run"];
+    const apiBase = (values.api ?? process.env.ATLAL_API ?? "https://atlal.saeed.cool").replace(/\/$/, "");
     await run(arg, {
-      api: (values.api ?? process.env.ATLAL_API ?? "http://localhost:4321").replace(/\/$/, ""),
-      token: dryRun ? "" : await readToken(values.token),
+      api: apiBase,
+      token: dryRun ? "" : await readToken(values.token, apiBase),
       maxSnapshots: Number(values["max-snapshots"] ?? 10),
       shots: Number(values.shots ?? 3),
       redo: !!values.redo,

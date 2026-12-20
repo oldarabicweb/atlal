@@ -1,0 +1,37 @@
+---
+import Base from "../../layouts/Base.astro";
+import { getChrome, saveSettings, safeLink } from "../../lib/portal";
+import { invalidate } from "../../lib/cache";
+
+let flash = "";
+let errors: string[] = [];
+if (Astro.request.method === "POST") {
+  const f = await Astro.request.formData();
+  const discord = String(f.get("discord_url") ?? "").trim();
+  const github = String(f.get("github_url") ?? "").trim();
+  for (const [label, v] of [["ديسكورد", discord], ["GitHub", github]]) {
+    if (v && !safeLink(v)) errors.push(`رابط ${label} يجب أن يبدأ بـ https://`);
+  }
+  if (errors.length === 0) {
+    await saveSettings({ discord_url: discord, github_url: github });
+    await invalidate(Astro as never, []);
+    flash = "حفظت الإعدادات.";
+  }
+}
+const { settings } = await getChrome();
+---
+<Base title="الإعدادات" crumbs={[{ href: "/admin", label: "لوحة المراجعة" }, { label: "الإعدادات" }]} noindex>
+  {flash && <div class="notice ok">{flash}</div>}
+  {errors.length > 0 && <div class="notice bad">{errors.map((x) => <div>{x}</div>)}</div>}
+  <section class="box" style="max-width:640px">
+    <div class="box-head"><span>روابط المجتمع</span></div>
+    <form class="box-body edit" method="post">
+      <p class="t-desc" style="margin-top:0">تظهر الأيقونة في الرأس والتذييل وصندوق «انضم إلينا» بمجرد وضع الرابط. اتركه فارغا لإخفائها.</p>
+      <label>رابط دعوة خادم ديسكورد</label>
+      <input type="url" name="discord_url" value={settings.discord_url} dir="ltr" placeholder="https://discord.gg/..." />
+      <label>رابط منظمة GitHub</label>
+      <input type="url" name="github_url" value={settings.github_url} dir="ltr" placeholder="https://github.com/..." />
+      <p><button class="btn primary" type="submit">حفظ</button></p>
+    </form>
+  </section>
+</Base>

@@ -7,7 +7,7 @@ const next = Astro.url.searchParams.get("next") || "/";
 const safeNext = next.startsWith("/") && !next.startsWith("//") ? next : "/";
 if (Astro.request.method === "POST") {
   const form = await Astro.request.formData();
-  if (await passGate(Astro.cookies, String(form.get("password") ?? ""), Astro.url.protocol === "https:")) {
+  if (await passGate(Astro.cookies, String(form.get("password") ?? "").trim(), Astro.url.protocol === "https:")) {
     return Astro.redirect(safeNext);
   }
   failed = true;

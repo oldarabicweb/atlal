@@ -1,9 +1,9 @@
 import type { APIRoute } from "astro";
 import { env } from "cloudflare:workers";
-import { sign } from "../../lib/auth";
+import { sign, configured } from "../../lib/auth";
 
 export const GET: APIRoute = async ({ url, cookies, redirect }) => {
-  if (!env.GITHUB_CLIENT_ID) return new Response("GitHub sign in is not configured", { status: 500 });
+  if (!configured(env.GITHUB_CLIENT_ID)) return new Response("GitHub sign in is not configured", { status: 500 });
   const state = crypto.randomUUID();
   const next = url.searchParams.get("next") || "/admin";
   cookies.set("atlal_oauth", await sign(JSON.stringify({ state, next })), {

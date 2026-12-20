@@ -1,6 +1,9 @@
 ---
 import "../styles/site.css";
 import { canReview } from "../lib/auth";
+import { getChrome } from "../lib/portal";
+import { t } from "../i18n";
+import Icon from "../components/Icon.astro";
 
 interface Props {
   title?: string;
@@ -8,19 +11,23 @@ interface Props {
   crumbs?: { href?: string; label: string }[];
   active?: string;
   noindex?: boolean;
+  wide?: boolean;
 }
 
-const { title, description, crumbs = [], active = "", noindex = false } = Astro.props;
+const { title, description, crumbs = [], active = "", noindex = false, wide = false } = Astro.props;
 const user = Astro.locals.user;
 const reviewer = canReview(user);
-const fullTitle = title ? `${title} | أطلال` : "أطلال: ذاكرة الويب العربي القديم";
+const { settings, banner } = await getChrome();
+const fullTitle = title ? `${title} | ${t("site.name")}` : `${t("site.name")}: ${t("site.tagline")}`;
 const q = Astro.url.searchParams.get("q") ?? "";
 const nav = [
-  { href: "/", label: "الرئيسية", key: "home" },
-  { href: "/timeline", label: "الخط الزمني", key: "timeline" },
-  { href: "/browse", label: "التصنيفات", key: "browse" },
-  { href: "/search", label: "بحث متقدم", key: "search" },
-  { href: "/about", label: "عن أطلال", key: "about" },
+  { href: "/", label: t("nav.home"), key: "home" },
+  { href: "/timeline", label: t("nav.timeline"), key: "timeline" },
+  { href: "/browse", label: t("nav.browse"), key: "browse" },
+  { href: "/search", label: t("nav.search"), key: "search" },
+  { href: "/blog", label: t("nav.blog"), key: "blog" },
+  { href: "/team", label: t("nav.team"), key: "team" },
+  { href: "/about", label: t("nav.about"), key: "about" },
 ];
 ---
 <!doctype html>
@@ -29,7 +36,7 @@ const nav = [
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{fullTitle}</title>
-    {description && <meta name="description" content={description} />}
+    <meta name="description" content={description ?? t("site.description")} />
     {noindex && <meta name="robots" content="noindex" />}
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -54,33 +61,40 @@ const nav = [
   </head>
   <body>
     <header class="site-head">
-      <div class="wrap">
-        <a class="logo" href="/"><b>أطلال</b><small>ذاكرة الويب العربي القديم</small></a>
+      <div class={wide ? "wrap wide" : "wrap"}>
+        <a class="logo" href="/"><b>{t("site.name")}</b><small>{t("site.tagline")}</small></a>
         <div class="userbar">
+          <span class="social">
+            {settings.discord_url && <a href={settings.discord_url} rel="noopener" target="_blank" title={t("community.discord")} aria-label={t("community.discord")}><Icon name="discord" /></a>}
+            {settings.github_url && <a href={settings.github_url} rel="noopener" target="_blank" title={t("community.github")} aria-label={t("community.github")}><Icon name="github" /></a>}
+          </span>
           {user ? (
-            <>مرحبا بك يا {user.name}{reviewer && <> · <a href="/admin">لوحة المراجعة</a></>} · <a href="/logout">خروج</a></>
+            <>{t("user.welcome", { name: user.name })}{reviewer && <> · <a href="/admin">{t("nav.dashboard")}</a></>} · <a href="/logout">{t("user.logout")}</a></>
           ) : (
-            <>مرحبا بك يا زائر · <a href="/login">تسجيل الدخول</a></>
+            <>{t("user.welcome", { name: t("user.guest") })} · <a href="/login">{t("user.login")}</a></>
           )}
         </div>
       </div>
     </header>
     <div class="navbar">
-      <div class="wrap">
+      <div class={wide ? "wrap wide" : "wrap"}>
         <nav>
           {nav.map((n) => <a href={n.href} class={active === n.key ? "on" : ""}>{n.label}</a>)}
-          {reviewer && <a href="/admin/new">أضف مدخلا</a>}
+          {reviewer && <a href="/admin/new">{t("nav.add")}</a>}
         </nav>
         <form action="/search" method="get" role="search">
-          <input type="search" name="q" value={q} placeholder="ابحث في الأطلال..." aria-label="بحث" />
-          <button class="btn" type="submit">ابحث</button>
+          <input type="search" name="q" value={q} placeholder={t("search.placeholder")} aria-label={t("search.button")} />
+          <button class="btn" type="submit">{t("search.button")}</button>
         </form>
       </div>
     </div>
-    <div class="wrap">
+    {banner && (
+      <div class="banner"><div class={wide ? "wrap wide" : "wrap"}><b>{t("posts.pinned")}:</b> <a href={`/posts/${banner.slug}`}>{banner.title}</a></div></div>
+    )}
+    <div class={wide ? "wrap wide" : "wrap"}>
       {crumbs.length > 0 && (
         <div class="crumbs">
-          <a href="/">الرئيسية</a>
+          <a href="/">{t("nav.home")}</a>
           {crumbs.map((c) => (
             <>
               <span class="sep">»</span>
@@ -95,20 +109,24 @@ const nav = [
       </main>
     </div>
     <footer class="site-foot">
-      <div class="wrap">
+      <div class={wide ? "wrap wide" : "wrap"}>
         <div>
-          محتوى أطلال متاح بترخيص <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ar" rel="license">المشاع الإبداعي CC BY-SA 4.0</a>
-          · <a href="/open-data">البيانات المفتوحة</a>
-          · <button class="numtoggle" id="numtoggle" type="button">الأرقام: ١٢٣ / 123</button>
+          {t("footer.license")} <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ar" rel="license">المشاع الإبداعي CC BY-SA 4.0</a>
+          · <a href="/open-data">{t("footer.open_data")}</a>
+          · <a href="/team">{t("nav.team")}</a>
+          {settings.discord_url && <> · <a href={settings.discord_url} rel="noopener" target="_blank">Discord</a></>}
+          {settings.github_url && <> · <a href={settings.github_url} rel="noopener" target="_blank">GitHub</a></>}
+          · <button class="numtoggle" id="numtoggle" type="button">{t("footer.numerals")}</button>
         </div>
         <div class="badges">
           <a class="b88" style="background:#5a7f2a" href="/about">عربي أولا</a>
           <a class="b88" style="background:#2f5d8a" href="/open-data">OPEN DATA</a>
-          <span class="b88" style="background:#8a5a2b">RTL · UTF-8</span>
+          {settings.discord_url ? <a class="b88" style="background:#5865f2" href={settings.discord_url} rel="noopener" target="_blank">DISCORD</a> : <span class="b88" style="background:#8a5a2b">RTL · UTF-8</span>}
         </div>
       </div>
     </footer>
     <script is:inline>
+      window.addEventListener("pageshow", function (e) { if (e.persisted) location.reload(); });
       document.getElementById("numtoggle").addEventListener("click", function () {
         var w = localStorage.getItem("atlal-nums") === "western";
         localStorage.setItem("atlal-nums", w ? "eastern" : "western");

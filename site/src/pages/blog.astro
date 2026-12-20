@@ -1,0 +1,43 @@
+---
+import Base from "../layouts/Base.astro";
+import Pager from "../components/Pager.astro";
+import { listPosts } from "../lib/portal";
+import { relTime, num } from "../lib/format";
+import { cachePage } from "../lib/cache";
+import { t } from "../i18n";
+
+const kind = Astro.url.searchParams.get("kind") === "announcement" ? "announcement" : "blog";
+const page = Math.max(1, Number(Astro.url.searchParams.get("page")) || 1);
+const PER = 20;
+const { items, total } = await listPosts({ kind, limit: PER, offset: (page - 1) * PER });
+cachePage(Astro, []);
+const title = kind === "announcement" ? t("posts.announcements") : t("nav.blog");
+---
+<Base title={title} active="blog" crumbs={[{ label: title }]}>
+  <section class="box">
+    <div class="box-head">
+      <span>{title}</span>
+      <small>
+        {kind === "blog" ? <a href="/blog?kind=announcement">{t("posts.announcements")}</a> : <a href="/blog">{t("nav.blog")}</a>}
+      </small>
+    </div>
+    {items.length === 0 ? <div class="empty">{t("posts.none")}</div> : (
+      <table class="grid stack">
+        <tbody>
+          {items.map((p) => (
+            <tr>
+              <td>
+                <a class="t-title" href={`/posts/${p.slug}`}>{p.title}</a>
+                {p.pinned ? <span class="tag" style="margin-right:6px">{t("posts.pinned")}</span> : null}
+                {p.summary && <div class="t-desc" style="font-size:12.5px">{p.summary}</div>}
+              </td>
+              <td class="side">{p.author_name ?? ""}<br />{relTime(p.published_at)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    )}
+    <Pager total={total} page={page} per={PER} />
+  </section>
+  <p class="t-desc">{num(total)} {kind === "announcement" ? "إعلان" : "تدوينة"}</p>
+</Base>

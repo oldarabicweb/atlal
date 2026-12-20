@@ -57,20 +57,36 @@ Each list line is `domain | subsection | type | fields | countries | الاسم 
 
 Progress is saved in `seeder/out/state.json`, so a run can be stopped and resumed. Archive responses are cached in `seeder/.cache/`. Requests are spaced out and retried with backoff to be gentle with the Wayback Machine.
 
-Point it at the deployed site with `--api https://your-site --token YOUR_ADMIN_TOKEN` (or `ATLAL_API` and `ATLAL_TOKEN`).
+By default it talks to the live site at https://atlal.saeed.cool and reads the admin token from `site/.prod.vars` (never committed). Use `--api http://localhost:4321` to seed your local copy instead.
 
 ## Deploying to Cloudflare (free plan)
+
+The live site is https://atlal.saeed.cool, one Worker named `atlal` on the `saeed.cool` zone.
 
 ```sh
 cd site
 pnpm exec cf auth login
-pnpm exec cf deploy
-pnpm exec cf d1 migrations apply <DATABASE_ID>
+pnpm run deploy
+pnpm db:migrate:remote
 ```
 
-The first deploy creates the D1 database, the R2 bucket and the KV namespace automatically. Then set the secrets in the Cloudflare dashboard (or with the `cf` CLI): `SESSION_SECRET`, `ADMIN_TOKEN`, `SITE_PASSWORD` (keeps the site private until launch), `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, and `ADMIN_GITHUB_LOGINS` (your GitHub username). Create the GitHub OAuth app with the callback URL `https://<your-site>/auth/callback`.
+Storage, all on the free plan with no card needed:
 
-The site runs at `atlal.<your-account>.workers.dev` until a real domain is bought. Set `SITE_URL` when building to change the canonical address.
+1. `DB`: D1 database `atlal`, the archive itself.
+2. `FILES`: D1 database `atlal-files`, screenshots and the open data export, stored in chunks (see `site/src/lib/files.ts`). Swapping this for R2 later only touches that file.
+3. `SESSION`: a KV namespace Astro creates.
+
+Secrets live on Cloudflare. The local copy is `site/.prod.vars`, which is never committed: `SESSION_SECRET`, `ADMIN_TOKEN`, `SITE_PASSWORD` (keeps the site private until launch), `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `ADMIN_GITHUB_LOGINS` (your GitHub username) and `DEV_LOGIN` (always `0` in production). A value of `pending` means not configured. Change one with `pnpm exec cf workers secrets update`.
+
+The GitHub OAuth app uses the callback URL `https://atlal.saeed.cool/auth/callback`.
+
+## Translating the interface
+
+Interface text lives in `site/src/i18n/`, one JSON file per language, with `ar.json` as the source. To translate, copy it to a new file named after the language code, translate the values, and open a pull request. Details are in `site/src/i18n/README.md`. Entry content is translated on the site itself and reviewed there.
+
+## Running the site
+
+Admins manage announcements, blog posts, the team page (فريق أطلال) and the Discord and GitHub links from the review dashboard at `/admin`. Links show on the site as soon as they are saved.
 
 ## Tests
 

@@ -1,0 +1,81 @@
+---
+import Base from "../../../layouts/Base.astro";
+import { getPost, savePost, deletePost, type Post } from "../../../lib/portal";
+import { invalidate } from "../../../lib/cache";
+
+const isNew = Astro.params.id === "new";
+const id = isNew ? undefined : Number(Astro.params.id);
+if (!isNew && !Number.isInteger(id)) return new Response(null, { status: 404 });
+let post: Post | null = id ? await getPost({ id }, true) : null;
+if (!isNew && !post) return new Response(null, { status: 404 });
+let errors: string[] = [];
+let flash = "";
+
+if (Astro.request.method === "POST") {
+  const f = await Astro.request.formData();
+  if (f.get("action") === "delete" && id) {
+    await deletePost(id);
+    await invalidate(Astro as never, []);
+    return Astro.redirect("/admin/posts");
+  }
+  const input = {
+    kind: String(f.get("kind") ?? "announcement"),
+    title: String(f.get("title") ?? "").trim(),
+    slug: String(f.get("slug") ?? "").trim(),
+    summary: String(f.get("summary") ?? ""),
+    body_md: String(f.get("body_md") ?? ""),
+    pinned: f.get("pinned") === "on",
+    banner: f.get("banner") === "on",
+    publish: f.get("then") === "publish",
+  };
+  if (!input.title) errors.push("العنوان مطلوب.");
+  if (errors.length === 0) {
+    const r = await savePost(input, Astro.locals.user!.id, id);
+    await invalidate(Astro as never, []);
+    if (isNew) return Astro.redirect(`/admin/posts/${r.id}?saved=1`);
+    post = await getPost({ id: r.id }, true);
+    flash = input.publish ? "نشر." : "حفظ كمسودة.";
+  }
+}
+if (Astro.url.searchParams.get("saved")) flash = "حفظ.";
+const kind = post?.kind ?? (Astro.url.searchParams.get("kind") === "blog" ? "blog" : "announcement");
+const title = isNew ? (kind === "blog" ? "تدوينة جديدة" : "إعلان جديد") : `تحرير: ${post!.title}`;
+---
+<Base title={title} crumbs={[{ href: "/admin", label: "لوحة المراجعة" }, { href: "/admin/posts", label: "الإعلانات والمدونة" }, { label: title }]} noindex>
+  {flash && <div class="notice ok">{flash} {post && <a href={`/posts/${post.slug}`}>معاينة</a>}</div>}
+  {errors.length > 0 && <div class="notice bad">{errors.map((x) => <div>{x}</div>)}</div>}
+  <section class="box">
+    <div class="box-head"><span>{title}</span>{post && <small>{post.state === "published" ? "منشور" : "مسودة"}</small>}</div>
+    <form class="box-body edit" method="post">
+      <div class="row">
+        <div>
+          <label>النوع</label>
+          <select name="kind">
+            <option value="announcement" selected={kind === "announcement"}>إعلان</option>
+            <option value="blog" selected={kind === "blog"}>تدوينة</option>
+          </select>
+        </div>
+        <div><label>العنوان *</label><input type="text" name="title" value={post?.title ?? ""} required /></div>
+        <div><label>المعرف في الرابط</label><input type="text" name="slug" value={post?.slug ?? ""} dir="ltr" placeholder="يولد تلقائيا" /></div>
+      </div>
+      <label>ملخص قصير (يظهر في الصفحة الرئيسية)</label>
+      <textarea name="summary" style="min-height:60px">{post?.summary ?? ""}</textarea>
+      <label>النص (Markdown)</label>
+      <textarea name="body_md" style="min-height:280px">{post?.body_md ?? ""}</textarea>
+      <div style="margin-top:8px">
+        <label style="display:inline-flex;gap:4px"><input type="checkbox" name="pinned" checked={!!post?.pinned} /> تثبيت في أعلى القائمة</label>
+        <label style="display:inline-flex;gap:4px;margin-right:16px"><input type="checkbox" name="banner" checked={!!post?.banner} /> إظهاره كشريط في أعلى كل الصفحات (للإعلانات فقط)</label>
+      </div>
+      <div class="btn-row" style="margin-top:12px">
+        <button class="btn" type="submit" name="then" value="draft">{post?.state === "published" ? "إلغاء النشر وحفظ كمسودة" : "حفظ كمسودة"}</button>
+        <button class="btn primary" type="submit" name="then" value="publish">{post?.state === "published" ? "حفظ التعديلات" : "نشر"}</button>
+      </div>
+    </form>
+  </section>
+  {post && (
+    <form method="post" class="box box-body">
+      <input type="hidden" name="action" value="delete" />
+      <button class="btn danger" type="submit" onclick="return confirm('حذف نهائيا؟')">حذف نهائي</button>
+    </form>
+  )}
+</Base>

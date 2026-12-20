@@ -1,58 +1,132 @@
 ---
 import Base from "../layouts/Base.astro";
 import EntryTable from "../components/EntryTable.astro";
+import Icon from "../components/Icon.astro";
 import { getSections, getStats, latestEntries } from "../lib/db";
+import { listPosts, getChrome, listTeam, roleMembers, LEVELS } from "../lib/portal";
 import { num, relTime } from "../lib/format";
 import { cachePage } from "../lib/cache";
+import { t } from "../i18n";
 
-const [sections, stats, latest] = await Promise.all([getSections(), getStats(), latestEntries(8)]);
+const [sections, stats, latest, announcements, blog, chrome, team, roles] = await Promise.all([
+  getSections(),
+  getStats(),
+  latestEntries(8),
+  listPosts({ kind: "announcement", limit: 5 }),
+  listPosts({ kind: "blog", limit: 5 }),
+  getChrome(),
+  listTeam(),
+  roleMembers(),
+]);
 cachePage(Astro, []);
+const levelName = Object.fromEntries(LEVELS);
+const teamMini = [
+  ...roles.map((r) => ({ name: r.name, role: r.role === "admin" ? "الإدارة" : "مشرف" })),
+  ...team.filter((m) => !roles.some((r) => r.name === m.name)).map((m) => ({ name: m.name, role: m.role_title || levelName[m.level] })),
+].slice(0, 8);
+const { settings } = chrome;
 ---
-<Base active="home" description="أطلال: مكتبة ومتحف للويب العربي القديم. منتديات ومدونات وبوابات وبرامج ومحاولات تعريب وترجمة، مرتبة تاريخيا.">
-  {sections.map((s) => (
-    <section class="box">
-      <div class="box-head"><span>{s.name_ar}</span></div>
-      <table class="grid stack">
-        <thead>
-          <tr><th></th><th>القسم</th><th style="text-align:center">المدخلات</th><th>آخر إضافة</th></tr>
-        </thead>
-        <tbody>
-          {s.subsections.map((sub) => (
-            <tr>
-              <td class="ic"><span class="icon" style={`background:${sub.color}`}>{sub.icon}</span></td>
-              <td>
-                <a class="t-title" href={`/s/${sub.slug}`}>{sub.name_ar}</a>
-                <div class="t-desc">{sub.description_ar}</div>
-              </td>
-              <td class="num">{num(sub.count)}</td>
-              <td class="side">
-                {sub.latest_slug ? (
-                  <><a href={`/e/${sub.latest_slug}`}>{sub.latest_name}</a><br />{relTime(sub.latest_at)}</>
-                ) : (
-                  <span>لا يوجد بعد</span>
-                )}
-              </td>
-            </tr>
+<Base active="home" wide>
+  <div class="portal">
+    <aside>
+      <section class="box">
+        <div class="box-head"><span>{t("posts.announcements")}</span><small><a href="/blog?kind=announcement">{t("posts.all_announcements")}</a></small></div>
+        <div class="box-body">
+          {announcements.items.length === 0 && <div class="t-desc">{t("posts.none")}</div>}
+          {announcements.items.map((p) => (
+            <div class="post-item">
+              <a class="t" href={`/posts/${p.slug}`}>{p.title}</a>{p.pinned ? <span class="tag" style="margin-right:4px">{t("posts.pinned")}</span> : null}
+              <div class="d">{relTime(p.published_at)}</div>
+              {p.summary && <p>{p.summary}</p>}
+            </div>
           ))}
-        </tbody>
-      </table>
-    </section>
-  ))}
+        </div>
+      </section>
+      <section class="box">
+        <div class="box-head soft"><span>{t("posts.blog")}</span><small><a href="/blog">{t("posts.all_blog")}</a></small></div>
+        <div class="box-body">
+          {blog.items.length === 0 && <div class="t-desc">{t("posts.none")}</div>}
+          {blog.items.map((p) => (
+            <div class="post-item">
+              <a class="t" href={`/posts/${p.slug}`}>{p.title}</a>
+              <div class="d">{p.author_name ? `${p.author_name} · ` : ""}{relTime(p.published_at)}</div>
+              {p.summary && <p>{p.summary}</p>}
+            </div>
+          ))}
+        </div>
+      </section>
+    </aside>
 
-  <section class="box">
-    <div class="box-head soft"><span>أحدث المدخلات</span><small><a href="/search?sort=recent">عرض الكل</a></small></div>
-    <EntryTable items={latest} emptyText="لم تنشر أي مدخلات بعد." />
-  </section>
-
-  <section class="box">
-    <div class="box-head soft"><span>إحصائيات الأطلال</span></div>
-    <div class="box-body stats">
-      المدخلات: <b>{num(stats.entries)}</b>
-      · لقطات الشاشة: <b>{num(stats.screenshots)}</b>
-      · الذكريات: <b>{num(stats.memories)}</b>
-      · الترجمات: <b>{num(stats.translations)}</b>
-      {stats.first_year && <> · أقدم مدخل: <b>{num(stats.first_year)}</b></>}
-      {Astro.locals.user && <> · بانتظار المراجعة: <b><a href="/admin">{num(stats.pending)}</a></b></>}
+    <div class="col-main">
+      {sections.map((s) => (
+        <section class="box">
+          <div class="box-head"><span>{s.name_ar}</span></div>
+          <table class="grid stack">
+            <thead>
+              <tr><th></th><th>القسم</th><th style="text-align:center">المدخلات</th><th>آخر إضافة</th></tr>
+            </thead>
+            <tbody>
+              {s.subsections.map((sub) => (
+                <tr>
+                  <td class="ic"><span class="icon" style={`background:${sub.color}`}>{sub.icon}</span></td>
+                  <td>
+                    <a class="t-title" href={`/s/${sub.slug}`}>{sub.name_ar}</a>
+                    <div class="t-desc">{sub.description_ar}</div>
+                  </td>
+                  <td class="num">{num(sub.count)}</td>
+                  <td class="side">
+                    {sub.latest_slug ? (
+                      <><a href={`/e/${sub.latest_slug}`}>{sub.latest_name}</a><br />{relTime(sub.latest_at)}</>
+                    ) : (
+                      <span>لا يوجد بعد</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      ))}
+      <section class="box">
+        <div class="box-head soft"><span>أحدث المدخلات</span><small><a href="/search?sort=recent">عرض الكل</a></small></div>
+        <EntryTable items={latest} emptyText={t("latest.none")} />
+      </section>
     </div>
-  </section>
+
+    <aside>
+      <section class="box">
+        <div class="box-head"><span>{t("community.title")}</span></div>
+        <div class="box-body join">
+          {settings.discord_url ? (
+            <a href={settings.discord_url} rel="noopener" target="_blank"><span class="ic" style="background:#5865f2"><Icon name="discord" size={18} /></span><span><b>{t("community.discord")}</b><small>{t("community.discord_desc")}</small></span></a>
+          ) : (
+            <span class="off"><span class="ic" style="background:#5865f2"><Icon name="discord" size={18} /></span><span><b>{t("community.discord")}</b><small>{t("community.soon")}</small></span></span>
+          )}
+          {settings.github_url ? (
+            <a href={settings.github_url} rel="noopener" target="_blank"><span class="ic" style="background:#24292f"><Icon name="github" size={18} /></span><span><b>{t("community.github")}</b><small>{t("community.github_desc")}</small></span></a>
+          ) : (
+            <span class="off"><span class="ic" style="background:#24292f"><Icon name="github" size={18} /></span><span><b>{t("community.github")}</b><small>{t("community.soon")}</small></span></span>
+          )}
+        </div>
+      </section>
+      <section class="box">
+        <div class="box-head soft"><span>{t("stats.title")}</span></div>
+        <div class="box-body stats">
+          {t("stats.entries")}: <b>{num(stats.entries)}</b><br />
+          {t("stats.screenshots")}: <b>{num(stats.screenshots)}</b><br />
+          {t("stats.memories")}: <b>{num(stats.memories)}</b><br />
+          {t("stats.translations")}: <b>{num(stats.translations)}</b>
+          {Astro.locals.user && <><br />{t("stats.pending")}: <b><a href="/admin">{num(stats.pending)}</a></b></>}
+        </div>
+      </section>
+      <section class="box">
+        <div class="box-head soft"><span>{t("team.title")}</span><small><a href="/team">{t("team.all")}</a></small></div>
+        <div class="box-body">
+          {teamMini.length === 0 ? <div class="t-desc">{t("posts.none")}</div> : (
+            <ul class="side-list team-mini">{teamMini.map((m) => <li><span>{m.name}</span><span class="r">{m.role}</span></li>)}</ul>
+          )}
+        </div>
+      </section>
+    </aside>
+  </div>
 </Base>

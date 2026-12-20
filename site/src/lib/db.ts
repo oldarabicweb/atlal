@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { normalizeArabic, searchTokens, domainOf, slugify } from "@atlal/shared";
+import { deleteFile } from "./files";
 
 export type Term = { id: number; kind: string; slug: string; name_ar: string; name_en: string };
 export type Subsection = {
@@ -521,7 +522,7 @@ export async function updateScreenshots(entryId: number, items: { id: number; ca
   for (const it of items) {
     if (it.remove) {
       const row = await db().prepare("SELECT r2_key FROM screenshots WHERE id = ? AND entry_id = ?").bind(it.id, entryId).first<{ r2_key: string }>();
-      if (row) await env.FILES.delete(row.r2_key);
+      if (row) await deleteFile(row.r2_key);
       stmts.push(db().prepare("DELETE FROM screenshots WHERE id = ? AND entry_id = ?").bind(it.id, entryId));
     } else {
       stmts.push(db().prepare("UPDATE screenshots SET caption = ?, year = ? WHERE id = ? AND entry_id = ?").bind(it.caption, it.year, it.id, entryId));
@@ -532,7 +533,7 @@ export async function updateScreenshots(entryId: number, items: { id: number; ca
 
 export async function purgeEntry(id: number, note: string, opts: { deleteRow?: boolean } = {}) {
   const shots = await db().prepare("SELECT r2_key FROM screenshots WHERE entry_id = ?").bind(id).all<{ r2_key: string }>();
-  for (const s of shots.results) await env.FILES.delete(s.r2_key);
+  for (const s of shots.results) await deleteFile(s.r2_key);
   if (opts.deleteRow) {
     await db().batch([
       db().prepare("DELETE FROM entry_search WHERE entry_id = ?").bind(id),

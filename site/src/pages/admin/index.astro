@@ -3,6 +3,7 @@ import Base from "../../layouts/Base.astro";
 import { env } from "cloudflare:workers";
 import { listQueue, getStats } from "../../lib/db";
 import { runExport, EXPORT_KEY } from "../../lib/export";
+import { headFile } from "../../lib/files";
 import { num, relTime, years } from "../../lib/format";
 
 let flash = "";
@@ -13,7 +14,7 @@ if (Astro.request.method === "POST") {
     flash = `صدرت البيانات المفتوحة: ${num(r.entries)} مدخل.`;
   }
 }
-const [queue, stats, exp] = await Promise.all([listQueue(), getStats(), env.FILES.head(EXPORT_KEY)]);
+const [queue, stats, exp] = await Promise.all([listQueue(), getStats(), headFile(EXPORT_KEY)]);
 const KIND: Record<string, string> = { entry: "مدخل جديد", edit: "تعديل", screenshot: "لقطة", memory: "ذكرى", translation: "ترجمة" };
 const ORIGIN: Record<string, string> = { seeded: "من أداة الجمع", public: "من زائر", admin: "من الفريق" };
 ---
@@ -52,6 +53,11 @@ const ORIGIN: Record<string, string> = { seeded: "من أداة الجمع", pub
         <div class="box-head"><span>أدوات</span></div>
         <div class="box-body">
           <p><a class="btn primary" href="/admin/new">أضف مدخلا جديدا</a></p>
+          <ul class="side-list" style="margin-bottom:10px">
+            <li><a href="/admin/posts">الإعلانات والمدونة</a></li>
+            <li><a href="/admin/team">فريق أطلال</a></li>
+            <li><a href="/admin/settings">روابط المجتمع والإعدادات</a></li>
+          </ul>
           <form method="post">
             <input type="hidden" name="action" value="export" />
             <button class="btn" type="submit">صدر البيانات المفتوحة الآن</button>

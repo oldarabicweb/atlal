@@ -1,0 +1,85 @@
+---
+import Base from "../../layouts/Base.astro";
+import { listTeam, saveTeamMember, deleteTeamMember, getTeamMember, LEVELS, type TeamMember } from "../../lib/portal";
+import { invalidate } from "../../lib/cache";
+
+let flash = "";
+let errors: string[] = [];
+const editId = Number(Astro.url.searchParams.get("edit")) || undefined;
+if (Astro.request.method === "POST") {
+  const f = await Astro.request.formData();
+  const id = Number(f.get("id")) || undefined;
+  if (f.get("action") === "delete" && id) {
+    await deleteTeamMember(id);
+    flash = "حذف.";
+  } else {
+    const m = {
+      name: String(f.get("name") ?? "").trim(),
+      role_title: String(f.get("role_title") ?? ""),
+      level: String(f.get("level") ?? "other"),
+      link: String(f.get("link") ?? ""),
+      github: String(f.get("github") ?? ""),
+      note: String(f.get("note") ?? ""),
+      sort: Number(f.get("sort")) || 0,
+    };
+    if (!m.name) errors.push("الاسم مطلوب.");
+    else {
+      await saveTeamMember(m, id);
+      flash = id ? "حفظ التعديل." : "أضيف إلى الفريق.";
+    }
+  }
+  if (errors.length === 0) await invalidate(Astro as never, []);
+}
+const team = await listTeam();
+const editing: TeamMember | null = editId ? await getTeamMember(editId) : null;
+const levelName = Object.fromEntries(LEVELS);
+---
+<Base title="فريق أطلال" crumbs={[{ href: "/admin", label: "لوحة المراجعة" }, { label: "فريق أطلال" }]} noindex>
+  {flash && <div class="notice ok">{flash} <a href="/team">عرض صفحة الفريق</a></div>}
+  {errors.length > 0 && <div class="notice bad">{errors.map((x) => <div>{x}</div>)}</div>}
+  <div class="notice">المدراء والمشرفون على الموقع يظهرون تلقائيا، والمساهمون يظهرون حسب مساهماتهم المقبولة. أضف هنا من يساهم من خارج الموقع: المطورين والمترجمين على GitHub والمصممين والباحثين.</div>
+  <div class="layout">
+    <section class="box">
+      <div class="box-head"><span>الأعضاء المضافون يدويا</span></div>
+      {team.length === 0 ? <div class="empty">لا أحد بعد.</div> : (
+        <table class="grid stack">
+          <thead><tr><th>الاسم</th><th>المستوى</th><th>الدور</th><th>GitHub</th><th></th></tr></thead>
+          <tbody>
+            {team.map((m) => (
+              <tr>
+                <td class="t-title">{m.name}</td>
+                <td>{levelName[m.level]}</td>
+                <td>{m.role_title}</td>
+                <td dir="ltr">{m.github}</td>
+                <td style="white-space:nowrap">
+                  <a class="btn" href={`/admin/team?edit=${m.id}`}>تعديل</a>
+                  <form method="post" style="display:inline">
+                    <input type="hidden" name="action" value="delete" /><input type="hidden" name="id" value={m.id} />
+                    <button class="btn danger" type="submit" onclick="return confirm('حذف من الفريق؟')">حذف</button>
+                  </form>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+    <aside>
+      <section class="box">
+        <div class="box-head"><span>{editing ? "تعديل عضو" : "إضافة عضو"}</span></div>
+        <form class="box-body edit" method="post" action="/admin/team">
+          {editing && <input type="hidden" name="id" value={editing.id} />}
+          <label>الاسم *</label><input type="text" name="name" value={editing?.name ?? ""} required />
+          <label>المستوى</label>
+          <select name="level">{LEVELS.map(([k, v]) => <option value={k} selected={(editing?.level ?? "developer") === k}>{v}</option>)}</select>
+          <label>الدور (مثل: مطور أداة الجمع)</label><input type="text" name="role_title" value={editing?.role_title ?? ""} />
+          <label>اسم المستخدم على GitHub</label><input type="text" name="github" value={editing?.github ?? ""} dir="ltr" />
+          <label>رابط شخصي</label><input type="url" name="link" value={editing?.link ?? ""} dir="ltr" />
+          <label>ملاحظة قصيرة</label><input type="text" name="note" value={editing?.note ?? ""} />
+          <label>الترتيب (الأصغر أولا)</label><input type="number" name="sort" value={editing?.sort ?? 0} />
+          <p class="btn-row"><button class="btn primary" type="submit">{editing ? "حفظ" : "إضافة"}</button>{editing && <a class="btn" href="/admin/team">إلغاء</a>}</p>
+        </form>
+      </section>
+    </aside>
+  </div>
+</Base>

@@ -1,3 +1,5 @@
+import { putFile } from "./files";
+
 export const EXPORT_KEY = "exports/atlal-open-data.json";
 
 export async function buildExport(DB: D1Database) {
@@ -62,8 +64,8 @@ export async function buildExport(DB: D1Database) {
   };
 }
 
-export async function runExport(DB: D1Database, FILES: R2Bucket) {
+export async function runExport(DB: D1Database, FILES: D1Database) {
   const data = await buildExport(DB);
-  await FILES.put(EXPORT_KEY, JSON.stringify(data), { httpMetadata: { contentType: "application/json; charset=utf-8" } });
+  await putFile(EXPORT_KEY, JSON.stringify(data), "application/json; charset=utf-8", FILES);
   return { entries: data.entries.length, generated_at: data.generated_at };
 }

@@ -220,3 +220,40 @@ form.edit legend { font-size: 12px; color: #234; font-weight: bold; padding: 0 4
   .post .who { width: auto; border-left: 0; border-bottom: 1px solid #d5dee8; }
   dl.facts { grid-template-columns: 100px 1fr; }
 }
+
+.wrap.wide { max-width: 1360px; }
+.social { display: inline-flex; gap: 8px; margin-left: 10px; vertical-align: middle; }
+.social a { color: #fff; opacity: .9; display: inline-flex; }
+.social a:hover { opacity: 1; }
+.banner { background: #fff4cc; border-bottom: 1px solid #e3cf8a; font-size: 12.5px; }
+.banner .wrap { padding-top: 6px; padding-bottom: 6px; }
+
+.portal { display: grid; grid-template-columns: 250px minmax(0, 1fr) 250px; gap: 14px; align-items: start; }
+.portal > aside .box-body { padding: 8px 10px; }
+.portal .post-item { padding: 6px 0; border-bottom: 1px dotted #d6dee8; }
+.portal .post-item:last-child { border-bottom: 0; }
+.portal .post-item .t { font-weight: bold; }
+.portal .post-item .d { font-size: 11px; color: var(--muted); }
+.portal .post-item p { margin: 3px 0 0; font-size: 12px; color: #445; }
+.join { display: flex; flex-direction: column; gap: 8px; }
+.join a, .join span.off { display: flex; gap: 8px; align-items: center; padding: 7px 8px; border: 1px solid #c9d6e5; background: #f8fafc; border-radius: 3px; }
+.join a:hover { background: #eef3f8; text-decoration: none; }
+.join .ic { width: 30px; height: 30px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; color: #fff; flex: none; }
+.join b { display: block; font-size: 12.5px; }
+.join small { display: block; color: var(--muted); font-size: 11px; line-height: 1.4; }
+.join span.off { opacity: .55; }
+.team-mini li { display: flex; justify-content: space-between; gap: 6px; }
+.team-mini .r { font-size: 11px; color: var(--muted); }
+
+.team-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; padding: 10px 12px; }
+.member { border: 1px solid #c9d6e5; background: #f8fafc; padding: 8px 10px; display: flex; gap: 10px; align-items: flex-start; }
+.member img, .member .av { width: 40px; height: 40px; border-radius: 4px; flex: none; background: var(--cat-b); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: bold; font-size: 16px; }
+.member b { display: block; color: var(--link); }
+.member small { display: block; color: var(--muted); font-size: 11.5px; }
+
+.post-body { font-family: var(--read); font-size: 17px; line-height: 2; max-width: 72ch; }
+
+@media (max-width: 1100px) {
+  .portal { grid-template-columns: minmax(0, 1fr); }
+  .portal > .col-main { order: -1; }
+}

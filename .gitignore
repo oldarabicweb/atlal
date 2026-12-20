@@ -8,3 +8,4 @@ dist/
 seeder/.cache/
 seeder/out/
 .cloudflare/
+.prod.vars

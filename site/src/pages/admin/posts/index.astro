@@ -1,0 +1,27 @@
+---
+import Base from "../../../layouts/Base.astro";
+import { listPosts } from "../../../lib/portal";
+import { relTime } from "../../../lib/format";
+
+const { items } = await listPosts({ includeDrafts: true, limit: 200 });
+---
+<Base title="الإعلانات والمدونة" crumbs={[{ href: "/admin", label: "لوحة المراجعة" }, { label: "الإعلانات والمدونة" }]} noindex>
+  <section class="box">
+    <div class="box-head"><span>الإعلانات والمدونة</span><small><a href="/admin/posts/new?kind=announcement">إعلان جديد</a> · <a href="/admin/posts/new?kind=blog">تدوينة جديدة</a></small></div>
+    {items.length === 0 ? <div class="empty">لا شيء بعد. <a href="/admin/posts/new?kind=announcement">اكتب أول إعلان</a>.</div> : (
+      <table class="grid stack">
+        <thead><tr><th>العنوان</th><th>النوع</th><th>الحالة</th><th>التاريخ</th></tr></thead>
+        <tbody>
+          {items.map((p) => (
+            <tr>
+              <td><a class="t-title" href={`/admin/posts/${p.id}`}>{p.title}</a>{p.pinned ? <span class="tag" style="margin-right:6px">مثبت</span> : null}{p.banner ? <span class="tag">شريط علوي</span> : null}</td>
+              <td>{p.kind === "blog" ? "تدوينة" : "إعلان"}</td>
+              <td><span class={`badge-state ${p.state === "draft" ? "draft" : "public"}`}>{p.state === "draft" ? "مسودة" : "منشور"}</span></td>
+              <td class="side">{relTime(p.published_at ?? p.created_at)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    )}
+  </section>
+</Base>

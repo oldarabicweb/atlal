@@ -1,13 +1,13 @@
 ---
 import Base from "../layouts/Base.astro";
 import { env } from "cloudflare:workers";
-import { upsertGithubUser, startSession } from "../lib/auth";
+import { upsertGithubUser, startSession, configured } from "../lib/auth";
 
 const next = Astro.url.searchParams.get("next") || "/admin";
 const safeNext = next.startsWith("/") && !next.startsWith("//") ? next : "/admin";
 const local = ["localhost", "127.0.0.1"].includes(Astro.url.hostname);
 const devLogin = env.DEV_LOGIN === "1" && local;
-const github = !!env.GITHUB_CLIENT_ID && !!env.GITHUB_CLIENT_SECRET;
+const github = configured(env.GITHUB_CLIENT_ID) && configured(env.GITHUB_CLIENT_SECRET);
 
 if (Astro.request.method === "POST" && devLogin) {
   const uid = await upsertGithubUser("dev-admin", "المدير المحلي");

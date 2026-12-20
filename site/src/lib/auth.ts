@@ -71,7 +71,7 @@ export function endSession(cookies: AstroCookies) {
 }
 
 export async function upsertGithubUser(login: string, name: string): Promise<number> {
-  const admins = (env.ADMIN_GITHUB_LOGINS ?? "")
+  const admins = (configured(env.ADMIN_GITHUB_LOGINS) ? env.ADMIN_GITHUB_LOGINS : "")
     .split(",")
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
@@ -88,14 +88,18 @@ export async function upsertGithubUser(login: string, name: string): Promise<num
 }
 
 export async function gatePassed(cookies: AstroCookies): Promise<boolean> {
-  if (!env.SITE_PASSWORD) return true;
+  if (!configured(env.SITE_PASSWORD)) return true;
   return (await verify(cookies.get(GATE)?.value)) === "ok";
 }
 
 export async function passGate(cookies: AstroCookies, password: string, secure: boolean): Promise<boolean> {
-  if (!env.SITE_PASSWORD || password !== env.SITE_PASSWORD) return false;
+  if (!configured(env.SITE_PASSWORD) || password !== env.SITE_PASSWORD) return false;
   cookies.set(GATE, await sign("ok"), { path: "/", httpOnly: true, sameSite: "lax", secure, maxAge: 60 * 60 * 24 * 90 });
   return true;
+}
+
+export function configured(v: string | undefined): v is string {
+  return !!v && v !== "pending";
 }
 
 export function canReview(u: SessionUser | null): boolean {

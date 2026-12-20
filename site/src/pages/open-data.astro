@@ -1,10 +1,10 @@
 ---
 import Base from "../layouts/Base.astro";
-import { env } from "cloudflare:workers";
+import { headFile } from "../lib/files";
 import { EXPORT_KEY } from "../lib/export";
 import { num } from "../lib/format";
 
-const head = await env.FILES.head(EXPORT_KEY);
+const head = await headFile(EXPORT_KEY);
 ---
 <Base title="البيانات المفتوحة" crumbs={[{ label: "البيانات المفتوحة" }]}>
   <section class="box">

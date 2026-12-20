@@ -11,9 +11,10 @@
     "preview": "astro preview",
     "astro": "astro",
     "test": "astro check",
-    "db:migrate:local": "cf d1 migrations apply DB --local",
+    "db:migrate:local": "cf d1 migrations apply 00000000-0000-4000-8000-00000000a7a1 --local && cf d1 migrations apply 00000000-0000-4000-8000-00000000f11e --local --dir migrations-files",
     "types": "cf workers types",
-    "deploy": "cf deploy"
+    "deploy": "cf deploy",
+    "db:migrate:remote": "cf d1 migrations apply 06c5d0c1-1ba8-41b0-88df-dc272961f9a1 && cf d1 migrations apply 11856b29-3f57-436e-9b08-1c596f2754b1 --dir migrations-files"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^15.0.0",

@@ -1,0 +1,60 @@
+---
+import Base from "../layouts/Base.astro";
+import { listTeam, roleMembers, topContributors, LEVELS, rankFor } from "../lib/portal";
+import { num } from "../lib/format";
+import { cachePage } from "../lib/cache";
+import { t } from "../i18n";
+
+const [team, roles, contributors] = await Promise.all([listTeam(), roleMembers(), topContributors(100)]);
+cachePage(Astro, []);
+
+type Card = { name: string; role: string; link: string; github: string; note: string };
+const groups = new Map<string, Card[]>(LEVELS.map(([k]) => [k, []]));
+const listed = new Set<string>();
+for (const m of team) {
+  groups.get(m.level)!.push({ name: m.name, role: m.role_title, link: m.link, github: m.github, note: m.note });
+  if (m.github) listed.add(m.github.toLowerCase());
+  listed.add(m.name);
+}
+for (const r of roles) {
+  if (listed.has(r.name) || (r.github_login && listed.has(r.github_login.toLowerCase()))) continue;
+  groups.get(r.role === "admin" ? "admin" : "reviewer")!.push({ name: r.name, role: r.role === "admin" ? "إدارة الأطلال" : "مراجعة المحتوى", link: "", github: r.github_login ?? "", note: "" });
+}
+const initial = (n: string) => [...n.trim()][0] ?? "؟";
+---
+<Base title={t("team.title")} active="team" crumbs={[{ label: t("team.title") }]} description="الناس الذين يبنون أطلال ويحفظون ذاكرة الويب العربي القديم.">
+  <div class="notice ok">أطلال جهد جماعي. هنا نشكر كل من ساهم فيه: بالإدارة والمراجعة، أو بالبرمجة والتصميم، أو بالترجمة، أو بالبحث عن المواقع القديمة وكتابة قصصها.</div>
+  {LEVELS.filter(([k]) => groups.get(k)!.length > 0).map(([k, label]) => (
+    <section class="box">
+      <div class="box-head"><span>{label}</span><small>{num(groups.get(k)!.length)}</small></div>
+      <div class="team-grid">
+        {groups.get(k)!.map((m) => (
+          <div class="member">
+            {m.github ? <img src={`https://github.com/${encodeURIComponent(m.github)}.png?size=80`} alt="" loading="lazy" /> : <span class="av">{initial(m.name)}</span>}
+            <div>
+              <b>{m.link ? <a href={m.link} rel="noopener" target="_blank">{m.name}</a> : m.name}</b>
+              {m.role && <small>{m.role}</small>}
+              {m.github && <small dir="ltr" style="text-align:right"><a href={`https://github.com/${encodeURIComponent(m.github)}`} rel="noopener" target="_blank">@{m.github}</a></small>}
+              {m.note && <small>{m.note}</small>}
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  ))}
+  <section class="box">
+    <div class="box-head soft"><span>{t("team.contributors")}</span><small>{num(contributors.length)}</small></div>
+    {contributors.length === 0 ? (
+      <div class="empty">ستظهر هنا أسماء كل من تقبل مساهماته من مدخلات وذكريات ولقطات وترجمات.</div>
+    ) : (
+      <table class="grid stack">
+        <thead><tr><th>المساهم</th><th>الرتبة</th><th style="text-align:center">المساهمات</th></tr></thead>
+        <tbody>
+          {contributors.map((c) => (
+            <tr><td>{c.name}{c.github_login && <span class="t-desc" dir="ltr"> @{c.github_login}</span>}</td><td><span class="rank">{rankFor(c.n)}</span></td><td class="num">{num(c.n)}</td></tr>
+          ))}
+        </tbody>
+      </table>
+    )}
+  </section>
+</Base>

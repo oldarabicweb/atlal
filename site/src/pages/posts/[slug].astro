@@ -1,0 +1,35 @@
+---
+import Base from "../../layouts/Base.astro";
+import { getPost } from "../../lib/portal";
+import { canReview } from "../../lib/auth";
+import { renderMarkdown } from "../../lib/markdown";
+import { relTime, num } from "../../lib/format";
+import { cachePage } from "../../lib/cache";
+import { t } from "../../i18n";
+
+const reviewer = canReview(Astro.locals.user);
+const p = await getPost({ slug: Astro.params.slug! }, reviewer);
+if (!p) return new Response(null, { status: 404 });
+cachePage(Astro, []);
+const listHref = p.kind === "announcement" ? "/blog?kind=announcement" : "/blog";
+const listName = p.kind === "announcement" ? t("posts.announcements") : t("nav.blog");
+---
+<Base title={p.title} description={p.summary || undefined} active="blog" crumbs={[{ href: listHref, label: listName }, { label: p.title }]} noindex={p.state !== "published"}>
+  {p.state !== "published" && <div class="notice">هذه مسودة لم تنشر بعد. <a href={`/admin/posts/${p.id}`}>تحريرها</a></div>}
+  <article class="box">
+    <div class="box-head"><span>{p.title}</span><small>{listName}</small></div>
+    <div class="post">
+      <div class="who">
+        <b>{p.author_name ?? t("site.name")}</b>
+        <span class="rank">فريق الأطلال</span><br />
+        {p.published_at ? relTime(p.published_at) : "مسودة"}<br />
+        {p.updated_at !== p.created_at && <>آخر تعديل: {num(p.updated_at.slice(0, 10))}</>}
+        {reviewer && <><br /><a href={`/admin/posts/${p.id}`}>تعديل</a></>}
+      </div>
+      <div class="body">
+        {p.summary && <p class="summary">{p.summary}</p>}
+        <div class="post-body" set:html={renderMarkdown(p.body_md)} />
+      </div>
+    </div>
+  </article>
+</Base>
