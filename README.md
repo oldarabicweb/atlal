@@ -12,7 +12,7 @@ The design lives in `docs/design/2026-12-20-atlal-design.md`.
 
 ## Running locally
 
-Requirements: Node 22.19 or newer (26 recommended), pnpm, and Chromium for screenshots.
+Requirements: Node 22.23.4 or newer (26 recommended), pnpm, and Chromium for screenshots.
 
 ```sh
 pnpm install
@@ -95,6 +95,18 @@ pnpm -r test
 cd site && pnpm exec astro check
 ```
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Interface translations happen in this repository; entries and their translations are added and reviewed on the site.
+
+## Automation
+
+1. **Tests** run on every pull request and on every push to `master`.
+2. **Deploy** publishes the site after the tests pass on `master`. It only runs once the repository has the secrets `CLOUDFLARE_API_TOKEN` (a token allowed to edit Workers and D1) and `CLOUDFLARE_ACCOUNT_ID`; until then it skips without failing.
+3. **Open data release** publishes a monthly copy of the open data export as a GitHub release. It skips while the site is still private.
+
 ## License
 
-Archive content is published under CC BY-SA 4.0. Screenshots of third party sites are shown for historical documentation and are not covered by that license.
+The code is released under the GNU Affero General Public License, version 3 or later (see [LICENSE](LICENSE)). If you run a modified copy as a public service, you must share your changes under the same license.
+
+Archive content is published under CC BY-SA 4.0. Screenshots of third party sites are shown for historical documentation and are not covered by that license. The fonts in `site/public/fonts/` are under the SIL Open Font License; their license files sit next to them.

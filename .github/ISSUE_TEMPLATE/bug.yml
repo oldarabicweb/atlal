@@ -1,0 +1,22 @@
+name: Something is broken
+description: A page that fails, looks wrong or behaves unexpectedly
+labels: ["bug"]
+body:
+  - type: input
+    id: page
+    attributes:
+      label: Page address
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you saw instead. Screenshots help.
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Browser and device
+      placeholder: Firefox on Android, Chrome on Windows

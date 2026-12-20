@@ -1,0 +1,39 @@
+name: Open data release
+
+on:
+  schedule:
+    - cron: "17 3 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the open data export
+        id: get
+        run: |
+          code=$(curl -s -o atlal-open-data.json -w "%{http_code}" -H "user-agent: atlal-open-data-release/1.0" https://atlal.saeed.cool/open-data.json)
+          type=$(file -b --mime-type atlal-open-data.json)
+          if [ "$code" != "200" ] || [ "$type" != "application/json" ]; then
+            echo "The export is not public yet (status $code, $type), so there is nothing to release."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "tag=data-$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.get.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.get.outputs.tag }}
+        run: |
+          gzip -k -9 atlal-open-data.json
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" atlal-open-data.json atlal-open-data.json.gz --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" atlal-open-data.json atlal-open-data.json.gz --repo "$GITHUB_REPOSITORY" \
+              --title "Open data, $(date -u +%B\ %Y)" \
+              --notes "Monthly copy of the أطلال open data export, published under CC BY-SA 4.0. Screenshots of third party sites are not included."
+          fi
