@@ -1,0 +1,58 @@
+---
+import Base from "../layouts/Base.astro";
+import { mySubmissions } from "../lib/contrib";
+import { rankFor } from "../lib/portal";
+import { num, relTime } from "../lib/format";
+
+const user = Astro.locals.user;
+if (!user) return Astro.redirect("/login?next=/me");
+const items = await mySubmissions(user.id);
+const sent = Astro.url.searchParams.get("sent");
+const accepted = items.filter((i) => i.state === "accepted").length;
+const KIND: Record<string, string> = { entry: "اقتراح موقع", edit: "تصحيح", screenshot: "لقطة شاشة", memory: "ذكرى", translation: "ترجمة" };
+const STATE: Record<string, [string, string]> = { pending: ["بانتظار المراجعة", "draft"], accepted: ["قبلت", "public"], rejected: ["لم تقبل", "removed"] };
+const ROLE: Record<string, string> = { admin: "الإدارة", reviewer: "مشرف", contributor: rankFor(accepted) };
+---
+<Base title="مساهماتي" crumbs={[{ label: "مساهماتي" }]} noindex>
+  {sent && <div class="notice ok">شكرا لك. وصلت مساهمتك وستظهر بعد مراجعتها.</div>}
+  {user.blocked ? <div class="notice bad">حسابك موقوف عن المساهمة.</div> : null}
+  <div class="layout">
+    <section class="box">
+      <div class="box-head"><span>مساهماتي</span><small>{num(items.length)}</small></div>
+      {items.length === 0 ? (
+        <div class="empty">لم ترسل شيئا بعد. ابدأ <a href="/submit">باقتراح موقع</a> تتذكره، أو أضف ذكرى إلى أحد المدخلات.</div>
+      ) : (
+        <table class="grid stack">
+          <thead><tr><th>المساهمة</th><th>النوع</th><th>الحالة</th><th>أرسلت</th></tr></thead>
+          <tbody>
+            {items.map((i) => (
+              <tr>
+                <td>
+                  {i.entry_slug && i.entry_state === "published" ? <a class="t-title" href={`/e/${i.entry_slug}`}>{i.entry_name}</a> : <span class="t-title">{i.entry_name || "(حذف)"}</span>}
+                  {i.state === "rejected" && i.note && <div class="t-desc">السبب: {i.note}</div>}
+                </td>
+                <td>{KIND[i.kind] ?? i.kind}</td>
+                <td><span class={`badge-state ${STATE[i.state][1]}`}>{STATE[i.state][0]}</span></td>
+                <td class="side">{relTime(i.created_at)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+    <aside>
+      <section class="box">
+        <div class="box-head soft"><span>{user.name}</span></div>
+        <div class="box-body stats">
+          {user.login && <span dir="ltr">@{user.login}</span>}{user.login && <br />}
+          الرتبة: <span class="rank">{ROLE[user.role]}</span><br />
+          مساهمات مقبولة: <b>{num(accepted)}</b>
+        </div>
+      </section>
+      <section class="box">
+        <div class="box-head soft"><span>ساهم</span></div>
+        <div class="box-body"><ul class="side-list"><li><a href="/submit">اقترح موقعا أو برنامجا</a></li><li><a href="/timeline">تصفح الخط الزمني وأضف ذكرى</a></li></ul></div>
+      </section>
+    </aside>
+  </div>
+</Base>

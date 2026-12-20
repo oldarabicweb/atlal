@@ -4,12 +4,23 @@ import { env } from "cloudflare:workers";
 import { listQueue, getStats } from "../../lib/db";
 import { runExport, EXPORT_KEY } from "../../lib/export";
 import { headFile } from "../../lib/files";
-import { num, relTime, years } from "../../lib/format";
+import { num, relTime, years, fileUrl } from "../../lib/format";
+import { acceptSubmission, rejectAny } from "../../lib/contrib";
+import { invalidate } from "../../lib/cache";
+import { isAdmin } from "../../lib/auth";
 
 let flash = "";
 if (Astro.request.method === "POST") {
   const f = await Astro.request.formData();
-  if (f.get("action") === "export") {
+  const sid = Number(f.get("sid"));
+  if (f.get("action") === "accept" && sid) {
+    const slug = await acceptSubmission(sid, Astro.locals.user!.id);
+    if (slug) await invalidate(Astro as never, [slug]);
+    flash = "قبلت المساهمة.";
+  } else if (f.get("action") === "reject" && sid) {
+    await rejectAny(sid, Astro.locals.user!.id, String(f.get("note") ?? "").trim());
+    flash = "رفضت المساهمة.";
+  } else if (f.get("action") === "export") {
     const r = await runExport(env.DB, env.FILES);
     flash = `صدرت البيانات المفتوحة: ${num(r.entries)} مدخل.`;
   }
@@ -17,6 +28,14 @@ if (Astro.request.method === "POST") {
 const [queue, stats, exp] = await Promise.all([listQueue(), getStats(), headFile(EXPORT_KEY)]);
 const KIND: Record<string, string> = { entry: "مدخل جديد", edit: "تعديل", screenshot: "لقطة", memory: "ذكرى", translation: "ترجمة" };
 const ORIGIN: Record<string, string> = { seeded: "من أداة الجمع", public: "من زائر", admin: "من الفريق" };
+const payloadNote = (j: string) => {
+  try {
+    return String((JSON.parse(j) as { note?: string }).note ?? "");
+  } catch {
+    return "";
+  }
+};
+const admin = isAdmin(Astro.locals.user);
 ---
 <Base title="لوحة المراجعة" crumbs={[{ label: "لوحة المراجعة" }]} noindex>
   {flash && <div class="notice ok">{flash}</div>}
@@ -32,10 +51,28 @@ const ORIGIN: Record<string, string> = { seeded: "من أداة الجمع", pub
             {queue.map((q) => (
               <tr>
                 <td>
-                  {q.entry_id ? <a class="t-title" href={`/admin/e/${q.entry_id}`}>{q.name_ar || "(بلا اسم)"}</a> : <span>#{q.id}</span>}
+                  {q.kind === "entry" && q.entry_id ? (
+                    <a class="t-title" href={`/admin/e/${q.entry_id}`}>{q.name_ar || "(بلا اسم)"}</a>
+                  ) : q.entry_slug ? (
+                    <a class="t-title" href={`/e/${q.entry_slug}`} target="_blank">{q.name_ar}</a>
+                  ) : (
+                    <span>#{q.id}</span>
+                  )}
                   {q.name_latin && <span class="t-desc" dir="ltr"> ({q.name_latin})</span>}
-                  {q.url && <div class="t-desc" dir="ltr" style="text-align:right">{q.url}</div>}
+                  {q.kind === "entry" && q.url && <div class="t-desc" dir="ltr" style="text-align:right">{q.url}</div>}
                   {q.needs_arabic ? <span class="badge-state draft">بحاجة لنسخة عربية</span> : null}
+                  {q.user_name && <div class="t-desc">من: {q.user_name}{q.user_login && <span dir="ltr"> @{q.user_login}</span>}</div>}
+                  {payloadNote(q.payload_json) && <div class="quote">{payloadNote(q.payload_json)}</div>}
+                  {q.memory_body && <div class="quote">{q.memory_body}</div>}
+                  {q.shot_key && (
+                    <div style="margin-top:6px"><a href={fileUrl(q.shot_key)} target="_blank"><img src={fileUrl(q.shot_key)} alt="" style="max-width:320px;max-height:220px;border:1px solid var(--line)" /></a>{q.shot_caption && <div class="t-desc">{q.shot_caption}</div>}</div>
+                  )}
+                  {q.kind !== "entry" && (
+                    <div class="btn-row" style="margin-top:6px">
+                      <form method="post" style="display:inline"><input type="hidden" name="sid" value={q.id} /><input type="hidden" name="action" value="accept" /><button class="btn primary" type="submit">{q.kind === "edit" ? "تم التصحيح" : "قبول"}</button></form>
+                      <form method="post" style="display:inline"><input type="hidden" name="sid" value={q.id} /><input type="hidden" name="action" value="reject" /><input type="text" name="note" placeholder="سبب الرفض (يراه صاحبها)" style="width:180px" /> <button class="btn danger" type="submit">رفض</button></form>
+                    </div>
+                  )}
                 </td>
                 <td>{KIND[q.kind]}</td>
                 <td><span class={`badge-state ${q.origin}`}>{ORIGIN[q.origin]}</span></td>
@@ -57,6 +94,7 @@ const ORIGIN: Record<string, string> = { seeded: "من أداة الجمع", pub
             <li><a href="/admin/posts">الإعلانات والمدونة</a></li>
             <li><a href="/admin/team">فريق أطلال</a></li>
             <li><a href="/admin/settings">روابط المجتمع والإعدادات</a></li>
+            {admin && <li><a href="/admin/members">الأعضاء والصلاحيات</a></li>}
           </ul>
           <form method="post">
             <input type="hidden" name="action" value="export" />

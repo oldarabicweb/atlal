@@ -9,6 +9,7 @@ import {
 import { parseEntryForm, validateEntry, scopeWarning } from "../../../lib/forms";
 import { invalidate } from "../../../lib/cache";
 import { putFile } from "../../../lib/files";
+import WebpUpload from "../../../components/WebpUpload.astro";
 import { num, fileUrl } from "../../../lib/format";
 
 const id = Number(Astro.params.id);
@@ -143,7 +144,7 @@ const warn = scopeWarning(e);
               <button class="btn" type="submit">حفظ اللقطات</button>
             </form>
           )}
-          <form class="edit" method="post" enctype="multipart/form-data" id="upload-form" style="margin-top:10px">
+          <form class="edit" method="post" enctype="multipart/form-data" id="upload-form" data-webp style="margin-top:10px">
             <input type="hidden" name="action" value="upload" />
             <div class="row">
               <div><label>صورة (تحول إلى WebP تلقائيا)</label><input type="file" name="file" accept="image/*" required /></div>
@@ -206,26 +207,5 @@ const warn = scopeWarning(e);
       </section>
     </aside>
   </div>
-  <script>
-    const form = document.getElementById("upload-form") as HTMLFormElement | null;
-    form?.addEventListener("submit", async (ev) => {
-      const input = form.querySelector<HTMLInputElement>('input[type=file]');
-      const file = input?.files?.[0];
-      if (!input || !file || file.type === "image/webp" || file.type === "image/gif") return;
-      ev.preventDefault();
-      const bmp = await createImageBitmap(file);
-      const scale = Math.min(1, 1600 / bmp.width);
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.round(bmp.width * scale);
-      canvas.height = Math.round(bmp.height * scale);
-      canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-      const blob: Blob | null = await new Promise((r) => canvas.toBlob(r, "image/webp", 0.82));
-      if (blob) {
-        const dt = new DataTransfer();
-        dt.items.add(new File([blob], file.name.replace(/\.\w+$/, "") + ".webp", { type: "image/webp" }));
-        input.files = dt.files;
-      }
-      form.submit();
-    });
-  </script>
+  <WebpUpload />
 </Base>

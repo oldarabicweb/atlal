@@ -465,34 +465,55 @@ export async function rejectSubmission(submissionId: number, userId: number | nu
   await db().prepare("UPDATE submissions SET state = 'rejected', reviewer_id = ?, note = ?, reviewed_at = datetime('now') WHERE id = ?").bind(userId, note, submissionId).run();
   if (s.kind === "entry" && s.entry_id) {
     const e = await db().prepare("SELECT state FROM entries WHERE id = ?").bind(s.entry_id).first<{ state: string }>();
-    if (e?.state === "draft") await purgeEntry(s.entry_id, note || "رفض المسودة", { deleteRow: true });
+    if (e?.state === "draft") {
+      await db()
+        .prepare("UPDATE submissions SET entry_id = NULL, payload_json = json_set(payload_json, '$.name', (SELECT name_ar FROM entries WHERE id = ?)) WHERE entry_id = ?")
+        .bind(s.entry_id, s.entry_id)
+        .run();
+      await purgeEntry(s.entry_id, note || "رفض المسودة", { deleteRow: true });
+    }
   }
 }
 
-export async function listQueue() {
+export type QueueItem = {
+  id: number;
+  kind: string;
+  origin: string;
+  needs_arabic: number;
+  created_at: string;
+  entry_id: number | null;
+  entry_slug: string | null;
+  entry_state: string | null;
+  name_ar: string | null;
+  name_latin: string | null;
+  start_year: number | null;
+  end_year: number | null;
+  url: string | null;
+  shots: number;
+  payload_json: string;
+  user_name: string | null;
+  user_login: string | null;
+  memory_body: string | null;
+  shot_key: string | null;
+  shot_caption: string | null;
+};
+
+export async function listQueue(): Promise<QueueItem[]> {
   return (
     await db()
       .prepare(
-        `SELECT s.id, s.kind, s.origin, s.needs_arabic, s.created_at, s.entry_id, e.name_ar, e.name_latin, e.start_year, e.end_year,
-          (SELECT url FROM entry_urls u WHERE u.entry_id = e.id ORDER BY id LIMIT 1) AS url,
-          (SELECT COUNT(*) FROM screenshots x WHERE x.entry_id = e.id) AS shots
-         FROM submissions s LEFT JOIN entries e ON e.id = s.entry_id
+        `SELECT s.id, s.kind, s.origin, s.needs_arabic, s.created_at, s.entry_id, s.payload_json,
+          e.slug AS entry_slug, e.state AS entry_state, e.name_ar, e.name_latin, e.start_year, e.end_year,
+          u.name AS user_name, u.github_login AS user_login,
+          (SELECT url FROM entry_urls x WHERE x.entry_id = e.id ORDER BY id LIMIT 1) AS url,
+          (SELECT COUNT(*) FROM screenshots x WHERE x.entry_id = e.id) AS shots,
+          CASE WHEN s.kind = 'memory' THEN (SELECT body FROM memories m WHERE m.id = s.target_id) END AS memory_body,
+          CASE WHEN s.kind = 'screenshot' THEN (SELECT r2_key FROM screenshots x WHERE x.id = s.target_id) END AS shot_key,
+          CASE WHEN s.kind = 'screenshot' THEN (SELECT caption FROM screenshots x WHERE x.id = s.target_id) END AS shot_caption
+         FROM submissions s LEFT JOIN entries e ON e.id = s.entry_id LEFT JOIN users u ON u.id = s.user_id
          WHERE s.state = 'pending' ORDER BY s.created_at, s.id LIMIT 300`
       )
-      .all<{
-        id: number;
-        kind: string;
-        origin: string;
-        needs_arabic: number;
-        created_at: string;
-        entry_id: number | null;
-        name_ar: string | null;
-        name_latin: string | null;
-        start_year: number | null;
-        end_year: number | null;
-        url: string | null;
-        shots: number;
-      }>()
+      .all<QueueItem>()
   ).results;
 }
 

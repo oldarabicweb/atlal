@@ -1,0 +1,98 @@
+---
+import Base from "../../layouts/Base.astro";
+import { isAdmin } from "../../lib/auth";
+import { listMembers, setRole, setBlocked } from "../../lib/contrib";
+import { num, relTime } from "../../lib/format";
+import { invalidate } from "../../lib/cache";
+
+const me = Astro.locals.user!;
+if (!isAdmin(me)) return Astro.redirect("/admin");
+let flash = "";
+let errors: string[] = [];
+if (Astro.request.method === "POST") {
+  const f = await Astro.request.formData();
+  const uid = Number(f.get("uid"));
+  const action = String(f.get("action") ?? "");
+  if (!uid) errors.push("عضو غير معروف.");
+  else if (uid === me.id) errors.push("لا يمكنك تغيير صلاحياتك أو إيقاف حسابك بنفسك.");
+  else if (action === "role") {
+    await setRole(uid, String(f.get("role") ?? ""));
+    flash = "تغيرت الصلاحية.";
+  } else if (action === "block") {
+    await setBlocked(uid, true, String(f.get("note") ?? ""), me.id, f.get("reject_pending") === "on");
+    flash = "أوقف الحساب.";
+  } else if (action === "unblock") {
+    await setBlocked(uid, false, "", me.id, false);
+    flash = "أعيد تفعيل الحساب.";
+  }
+  if (flash) await invalidate(Astro as never, []);
+}
+const q = Astro.url.searchParams.get("q") ?? "";
+const members = await listMembers(q);
+const ROLE: Record<string, string> = { contributor: "عضو", reviewer: "مشرف", admin: "مدير" };
+---
+<Base title="الأعضاء والصلاحيات" crumbs={[{ href: "/admin", label: "لوحة المراجعة" }, { label: "الأعضاء والصلاحيات" }]} noindex>
+  {flash && <div class="notice ok">{flash}</div>}
+  {errors.length > 0 && <div class="notice bad">{errors.map((x) => <div>{x}</div>)}</div>}
+  <div class="notice">
+    <div><b>عضو:</b> يقترح المواقع ويضيف الذكريات واللقطات والتصحيحات، وكلها تمر بالمراجعة.</div>
+    <div><b>مشرف:</b> يراجع وينشر ويرفض ويحرر المدخلات.</div>
+    <div><b>مدير:</b> كل ما سبق، مع الإعلانات والفريق والإعدادات وهذه الصفحة.</div>
+    <div><b>موقوف:</b> يتصفح فقط ولا يرسل شيئا.</div>
+  </div>
+  <section class="box">
+    <div class="box-head">
+      <span>الأعضاء</span>
+      <small>{num(members.length)}</small>
+    </div>
+    <form method="get" class="box-body" style="display:flex;gap:6px">
+      <input type="search" name="q" value={q} placeholder="ابحث بالاسم أو باسم GitHub" style="flex:1" />
+      <button class="btn" type="submit">ابحث</button>
+    </form>
+    {members.length === 0 ? <div class="empty">لا أحد.</div> : (
+      <table class="grid stack">
+        <thead><tr><th>العضو</th><th>الصلاحية</th><th style="text-align:center">مقبولة</th><th style="text-align:center">معلقة</th><th style="text-align:center">مرفوضة</th><th>انضم</th><th></th></tr></thead>
+        <tbody>
+          {members.map((m) => (
+            <tr>
+              <td>
+                <span class="t-title">{m.name}</span>
+                {m.github_login && <div class="t-desc" dir="ltr" style="text-align:right"><a href={`https://github.com/${encodeURIComponent(m.github_login)}`} rel="noopener" target="_blank">@{m.github_login}</a></div>}
+                {m.blocked ? <div><span class="badge-state removed">موقوف</span>{m.blocked_note && <span class="t-desc"> {m.blocked_note}</span>}</div> : null}
+              </td>
+              <td>
+                {m.id === me.id ? <span>{ROLE[m.role]} (أنت)</span> : (
+                  <form method="post" style="display:flex;gap:4px">
+                    <input type="hidden" name="uid" value={m.id} /><input type="hidden" name="action" value="role" />
+                    <select name="role">{Object.entries(ROLE).map(([k, v]) => <option value={k} selected={m.role === k}>{v}</option>)}</select>
+                    <button class="btn" type="submit">حفظ</button>
+                  </form>
+                )}
+              </td>
+              <td class="num">{num(m.accepted)}</td>
+              <td class="num">{num(m.pending)}</td>
+              <td class="num">{num(m.rejected)}</td>
+              <td class="side">{relTime(m.created_at)}</td>
+              <td style="min-width:200px">
+                {m.id === me.id ? null : m.blocked ? (
+                  <form method="post"><input type="hidden" name="uid" value={m.id} /><input type="hidden" name="action" value="unblock" /><button class="btn" type="submit">إلغاء الإيقاف</button></form>
+                ) : (
+                  <details>
+                    <summary class="t-desc" style="cursor:pointer">إيقاف</summary>
+                    <form method="post" class="edit">
+                      <input type="hidden" name="uid" value={m.id} /><input type="hidden" name="action" value="block" />
+                      <input type="text" name="note" placeholder="السبب" />
+                      <label style="display:flex;gap:4px"><input type="checkbox" name="reject_pending" checked /> رفض كل مساهماته المعلقة</label>
+                      <button class="btn danger" type="submit" onclick="return confirm('إيقاف هذا الحساب؟')">أوقف الحساب</button>
+                    </form>
+                  </details>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    )}
+  </section>
+  <p class="t-desc">من في قائمة ADMIN_GITHUB_LOGINS يعود مديرا تلقائيا عند دخوله.</p>
+</Base>

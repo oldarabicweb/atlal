@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import type { AstroCookies } from "astro";
 
-export type SessionUser = { id: number; name: string; login: string | null; role: "contributor" | "reviewer" | "admin" };
+export type SessionUser = { id: number; name: string; login: string | null; role: "contributor" | "reviewer" | "admin"; blocked: number };
 
 const COOKIE = "atlal_session";
 const GATE = "atlal_gate";
@@ -54,7 +54,7 @@ export async function readSession(cookies: AstroCookies): Promise<SessionUser | 
   try {
     const data = JSON.parse(raw) as { uid: number; exp: number };
     if (data.exp < Date.now()) return null;
-    const u = await env.DB.prepare("SELECT id, name, github_login AS login, role FROM users WHERE id = ?").bind(data.uid).first<SessionUser>();
+    const u = await env.DB.prepare("SELECT id, name, github_login AS login, role, blocked FROM users WHERE id = ?").bind(data.uid).first<SessionUser>();
     return u ?? null;
   } catch {
     return null;
@@ -102,8 +102,16 @@ export function configured(v: string | undefined): v is string {
   return !!v && v !== "pending";
 }
 
+export function canSubmit(u: SessionUser | null): boolean {
+  return !!u && !u.blocked;
+}
+
+export function isAdmin(u: SessionUser | null): boolean {
+  return !!u && !u.blocked && u.role === "admin";
+}
+
 export function canReview(u: SessionUser | null): boolean {
-  return !!u && (u.role === "reviewer" || u.role === "admin");
+  return !!u && !u.blocked && (u.role === "reviewer" || u.role === "admin");
 }
 
 export function bearerOk(request: Request): boolean {

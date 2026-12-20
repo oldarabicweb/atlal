@@ -1,0 +1,267 @@
+import { env } from "cloudflare:workers";
+import { domainOf, SCOPE_END_YEAR } from "@atlal/shared";
+import { saveEntry, createSubmission, findEntryByDomain, rejectSubmission, type EntryInput } from "./db";
+import { putFile, deleteFile } from "./files";
+import type { SessionUser } from "./auth";
+
+const db = () => env.DB;
+
+export const MAX_PENDING = 30;
+export const MAX_IMAGE = 2 * 1024 * 1024;
+const ARABIC = /[\u0600-\u06FF]/;
+
+export type Result = { ok: true; id?: number } | { ok: false; errors: string[] };
+
+export async function pendingCount(userId: number) {
+  const r = await db().prepare("SELECT COUNT(*) AS n FROM submissions WHERE user_id = ? AND state = 'pending'").bind(userId).first<{ n: number }>();
+  return r?.n ?? 0;
+}
+
+async function guard(user: SessionUser | null): Promise<string | null> {
+  if (!user) return "سجل الدخول أولا.";
+  if (user.blocked) return "حسابك موقوف عن المساهمة.";
+  if ((await pendingCount(user.id)) >= MAX_PENDING) return `لديك ${MAX_PENDING} مساهمة بانتظار المراجعة. انتظر مراجعتها قبل إرسال المزيد.`;
+  return null;
+}
+
+async function entryOk(entryId: number) {
+  return db().prepare("SELECT id, slug FROM entries WHERE id = ? AND state = 'published'").bind(entryId).first<{ id: number; slug: string }>();
+}
+
+export type PublicEntry = {
+  name: string;
+  name_latin: string;
+  urls: string[];
+  subsection_id: number | null;
+  type_id: number | null;
+  start_year: number | null;
+  end_year: number | null;
+  still_active: boolean;
+  summary: string;
+  story_md: string;
+  sources: string[];
+  note: string;
+};
+
+export async function submitEntry(user: SessionUser | null, p: PublicEntry): Promise<Result> {
+  const g = await guard(user);
+  if (g) return { ok: false, errors: [g] };
+  const errors: string[] = [];
+  if (!p.name.trim()) errors.push("اكتب اسم الموقع أو البرنامج.");
+  if (p.name.length > 200 || p.name_latin.length > 200) errors.push("الاسم طويل جدا.");
+  if (p.summary.length > 600) errors.push("الملخص طويل جدا (٦٠٠ حرف كحد أقصى).");
+  if (p.story_md.length > 20000) errors.push("القصة طويلة جدا.");
+  if (p.note.length > 2000) errors.push("الملاحظة للمراجعين طويلة جدا.");
+  if (p.urls.length > 10) errors.push("عشرة عناوين كحد أقصى.");
+  const badUrl = p.urls.find((u) => !/^https?:\/\/[^\s]+\.[^\s]+/i.test(u));
+  if (badUrl) errors.push(`العنوان غير صالح: ${badUrl}`);
+  if (p.start_year && (p.start_year < 1980 || p.start_year > 2030)) errors.push("سنة البداية غير منطقية.");
+  if (p.end_year && p.start_year && p.end_year < p.start_year) errors.push("سنة النهاية قبل سنة البداية.");
+  if (p.start_year && p.start_year >= SCOPE_END_YEAR)
+    errors.push("أطلال تحفظ ما بدأ قبل ٢٠١٢. هذا الموقع بدأ بعدها، لذلك هو خارج نطاقنا حاليا.");
+  if (errors.length) return { ok: false, errors };
+
+  for (const u of p.urls) {
+    const hit = await findEntryByDomain(domainOf(u));
+    if (hit?.state === "published") return { ok: false, errors: [`هذا الموقع موجود بالفعل في أطلال: /e/${hit.slug}. يمكنك إضافة ذكرى أو لقطة أو اقتراح تصحيح من صفحته.`] };
+    if (hit) return { ok: false, errors: ["هذا الموقع مقترح بالفعل وينتظر المراجعة."] };
+  }
+
+  const name = p.name.trim();
+  const arabic = ARABIC.test(name);
+  const input: EntryInput = {
+    name_ar: name,
+    name_latin: p.name_latin.trim(),
+    slug: p.name_latin.trim() || (p.urls[0] ? domainOf(p.urls[0]).replace(/\./g, "-") : ""),
+    subsection_id: p.subsection_id,
+    type_id: p.type_id,
+    start_year: p.start_year,
+    start_approx: true,
+    end_year: p.end_year,
+    end_approx: true,
+    still_active: p.still_active,
+    status: p.still_active ? "alive" : "unknown",
+    summary: p.summary.trim(),
+    story_md: p.story_md.trim(),
+    term_ids: [],
+    urls: p.urls,
+    archive: [],
+    sources: p.sources.map((l) => (/^https?:/.test(l) ? { text: "", url: l } : { text: l, url: "" })),
+    relations: [],
+  };
+  const { id } = await saveEntry(input, { userId: user!.id, origin: "public", summary: "اقتراح من زائر" });
+  await createSubmission("entry", id, "public", { note: p.note.trim() }, user!.id);
+  if (!arabic) await db().prepare("UPDATE submissions SET needs_arabic = 1 WHERE entry_id = ? AND kind = 'entry'").bind(id).run();
+  return { ok: true, id };
+}
+
+export async function addMemory(user: SessionUser | null, entryId: number, body: string): Promise<Result> {
+  const g = await guard(user);
+  if (g) return { ok: false, errors: [g] };
+  const text = body.trim();
+  if (text.length < 20) return { ok: false, errors: ["الذكرى قصيرة جدا. احك لنا أكثر."] };
+  if (text.length > 5000) return { ok: false, errors: ["الذكرى طويلة جدا (٥٠٠٠ حرف كحد أقصى)."] };
+  const e = await entryOk(entryId);
+  if (!e) return { ok: false, errors: ["المدخل غير موجود."] };
+  const lang = ARABIC.test(text) ? "ar" : "other";
+  const m = await db()
+    .prepare("INSERT INTO memories (entry_id, user_id, author_name, lang, body) VALUES (?, ?, ?, ?, ?) RETURNING id")
+    .bind(entryId, user!.id, user!.name, lang, text)
+    .first<{ id: number }>();
+  await db()
+    .prepare("INSERT INTO submissions (kind, entry_id, target_id, origin, payload_json, user_id) VALUES ('memory', ?, ?, 'public', '{}', ?)")
+    .bind(entryId, m!.id, user!.id)
+    .run();
+  return { ok: true };
+}
+
+export async function addPublicScreenshot(
+  user: SessionUser | null,
+  entryId: number,
+  file: File,
+  meta: { caption: string; year: number | null; source_url: string }
+): Promise<Result> {
+  const g = await guard(user);
+  if (g) return { ok: false, errors: [g] };
+  if (!file || file.size === 0) return { ok: false, errors: ["اختر صورة."] };
+  if (file.size > MAX_IMAGE) return { ok: false, errors: ["حجم الصورة أكبر من ٢ م.ب."] };
+  if (!/^image\/(webp|png|jpeg|gif)$/.test(file.type)) return { ok: false, errors: ["نوع الصورة غير مدعوم."] };
+  if (meta.source_url && !/^https?:\/\//.test(meta.source_url)) return { ok: false, errors: ["رابط المصدر غير صالح."] };
+  const e = await entryOk(entryId);
+  if (!e) return { ok: false, errors: ["المدخل غير موجود."] };
+  const ext = file.type.split("/")[1].replace("jpeg", "jpg");
+  const key = `shots/${entryId}/${crypto.randomUUID()}.${ext}`;
+  await putFile(key, await file.arrayBuffer(), file.type);
+  const s = await db()
+    .prepare("INSERT INTO screenshots (entry_id, r2_key, caption, year, source_url, user_id, state) VALUES (?, ?, ?, ?, ?, ?, 'pending') RETURNING id")
+    .bind(entryId, key, meta.caption.trim().slice(0, 300), meta.year, meta.source_url.trim(), user!.id)
+    .first<{ id: number }>();
+  await db()
+    .prepare("INSERT INTO submissions (kind, entry_id, target_id, origin, payload_json, user_id) VALUES ('screenshot', ?, ?, 'public', '{}', ?)")
+    .bind(entryId, s!.id, user!.id)
+    .run();
+  return { ok: true };
+}
+
+export async function suggestEdit(user: SessionUser | null, entryId: number, note: string): Promise<Result> {
+  const g = await guard(user);
+  if (g) return { ok: false, errors: [g] };
+  const text = note.trim();
+  if (text.length < 10) return { ok: false, errors: ["اكتب التصحيح بتفصيل أكثر."] };
+  if (text.length > 3000) return { ok: false, errors: ["التصحيح طويل جدا (٣٠٠٠ حرف كحد أقصى)."] };
+  const e = await entryOk(entryId);
+  if (!e) return { ok: false, errors: ["المدخل غير موجود."] };
+  await createSubmission("edit", entryId, "public", { note: text }, user!.id);
+  return { ok: true };
+}
+
+export async function acceptSubmission(id: number, reviewerId: number): Promise<string | null> {
+  const s = await db().prepare("SELECT kind, entry_id, target_id FROM submissions WHERE id = ? AND state = 'pending'").bind(id).first<{ kind: string; entry_id: number | null; target_id: number | null }>();
+  if (!s || s.kind === "entry") return null;
+  const stmts = [db().prepare("UPDATE submissions SET state = 'accepted', reviewer_id = ?, reviewed_at = datetime('now') WHERE id = ?").bind(reviewerId, id)];
+  if (s.kind === "memory") stmts.push(db().prepare("UPDATE memories SET state = 'accepted' WHERE id = ?").bind(s.target_id));
+  if (s.kind === "screenshot") stmts.push(db().prepare("UPDATE screenshots SET state = 'accepted' WHERE id = ?").bind(s.target_id));
+  await db().batch(stmts);
+  const e = s.entry_id ? await db().prepare("SELECT slug FROM entries WHERE id = ?").bind(s.entry_id).first<{ slug: string }>() : null;
+  return e?.slug ?? null;
+}
+
+export async function discardTarget(kind: string, targetId: number | null) {
+  if (!targetId) return;
+  if (kind === "memory") await db().prepare("DELETE FROM memories WHERE id = ?").bind(targetId).run();
+  if (kind === "screenshot") {
+    const row = await db().prepare("SELECT r2_key FROM screenshots WHERE id = ?").bind(targetId).first<{ r2_key: string }>();
+    if (row) await deleteFile(row.r2_key);
+    await db().prepare("DELETE FROM screenshots WHERE id = ?").bind(targetId).run();
+  }
+}
+
+export async function rejectAny(id: number, reviewerId: number, note: string) {
+  const s = await db().prepare("SELECT kind, target_id FROM submissions WHERE id = ? AND state = 'pending'").bind(id).first<{ kind: string; target_id: number | null }>();
+  if (!s) return;
+  await discardTarget(s.kind, s.target_id);
+  await rejectSubmission(id, reviewerId, note);
+}
+
+export async function entrySubmitter(entryId: number) {
+  return db()
+    .prepare(
+      "SELECT u.name, u.github_login FROM submissions s JOIN users u ON u.id = s.user_id WHERE s.entry_id = ? AND s.kind = 'entry' AND s.origin = 'public' ORDER BY s.id LIMIT 1"
+    )
+    .bind(entryId)
+    .first<{ name: string; github_login: string | null }>();
+}
+
+export type MySubmission = {
+  id: number;
+  kind: string;
+  state: string;
+  note: string;
+  created_at: string;
+  reviewed_at: string | null;
+  entry_slug: string | null;
+  entry_name: string | null;
+  entry_state: string | null;
+};
+
+export async function mySubmissions(userId: number) {
+  return (
+    await db()
+      .prepare(
+        `SELECT s.id, s.kind, s.state, s.note, s.created_at, s.reviewed_at, e.slug AS entry_slug, COALESCE(e.name_ar, json_extract(s.payload_json, '$.name')) AS entry_name, e.state AS entry_state
+         FROM submissions s LEFT JOIN entries e ON e.id = s.entry_id
+         WHERE s.user_id = ? ORDER BY s.id DESC LIMIT 200`
+      )
+      .bind(userId)
+      .all<MySubmission>()
+  ).results;
+}
+
+export type Member = {
+  id: number;
+  name: string;
+  github_login: string | null;
+  role: string;
+  blocked: number;
+  blocked_note: string;
+  created_at: string;
+  accepted: number;
+  pending: number;
+  rejected: number;
+};
+
+export async function listMembers(q = "") {
+  const like = `%${q.trim()}%`;
+  return (
+    await db()
+      .prepare(
+        `SELECT u.id, u.name, u.github_login, u.role, u.blocked, u.blocked_note, u.created_at,
+           COALESCE(SUM(s.state = 'accepted'), 0) AS accepted,
+           COALESCE(SUM(s.state = 'pending'), 0) AS pending,
+           COALESCE(SUM(s.state = 'rejected'), 0) AS rejected
+         FROM users u LEFT JOIN submissions s ON s.user_id = u.id
+         WHERE (? = '' OR u.name LIKE ? OR u.github_login LIKE ?)
+         GROUP BY u.id
+         ORDER BY u.role = 'admin' DESC, u.role = 'reviewer' DESC, u.created_at DESC
+         LIMIT 500`
+      )
+      .bind(q.trim(), like, like)
+      .all<Member>()
+  ).results;
+}
+
+export async function setRole(userId: number, role: string) {
+  if (!["contributor", "reviewer", "admin"].includes(role)) return;
+  await db().prepare("UPDATE users SET role = ? WHERE id = ?").bind(role, userId).run();
+}
+
+export async function setBlocked(userId: number, blocked: boolean, note: string, reviewerId: number, rejectPending: boolean) {
+  await db()
+    .prepare("UPDATE users SET blocked = ?, blocked_note = ?, role = CASE WHEN ? = 1 THEN 'contributor' ELSE role END WHERE id = ?")
+    .bind(blocked ? 1 : 0, blocked ? note.trim() : "", blocked ? 1 : 0, userId)
+    .run();
+  if (blocked && rejectPending) {
+    const ids = (await db().prepare("SELECT id FROM submissions WHERE user_id = ? AND state = 'pending'").bind(userId).all<{ id: number }>()).results;
+    for (const { id } of ids) await rejectAny(id, reviewerId, note.trim() || "حساب موقوف");
+  }
+}

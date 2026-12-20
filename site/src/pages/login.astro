@@ -10,8 +10,9 @@ const devLogin = env.DEV_LOGIN === "1" && local;
 const github = configured(env.GITHUB_CLIENT_ID) && configured(env.GITHUB_CLIENT_SECRET);
 
 if (Astro.request.method === "POST" && devLogin) {
-  const uid = await upsertGithubUser("dev-admin", "المدير المحلي");
-  await env.DB.prepare("UPDATE users SET role = 'admin' WHERE id = ?").bind(uid).run();
+  const asMember = (await Astro.request.formData().catch(() => null))?.get("as") === "member";
+  const uid = asMember ? await upsertGithubUser("dev-member", "عضو تجريبي") : await upsertGithubUser("dev-admin", "المدير المحلي");
+  if (!asMember) await env.DB.prepare("UPDATE users SET role = 'admin' WHERE id = ?").bind(uid).run();
   await startSession(Astro.cookies, uid, false);
   return Astro.redirect(safeNext);
 }
@@ -20,10 +21,10 @@ if (Astro.request.method === "POST" && devLogin) {
   <section class="box" style="max-width:480px">
     <div class="box-head"><span>تسجيل الدخول</span></div>
     <div class="box-body">
-      <p>تسجيل الدخول متاح حاليا لفريق المراجعة فقط. ستفتح المشاركة للجميع قريبا.</p>
+      <p>سجل الدخول لتقترح المواقع وتضيف ذكرياتك ولقطات الشاشة والتصحيحات. نستخدم حساب GitHub لنشكرك باسمك ولنحمي الأطلال من الرسائل المزعجة.</p>
       {github && <p><a class="btn primary" href={`/auth/github?next=${encodeURIComponent(safeNext)}`}>الدخول بحساب GitHub</a></p>}
       {devLogin && (
-        <form method="post"><button class="btn" type="submit">دخول محلي كمدير (للتطوير فقط)</button></form>
+        <form method="post" class="btn-row"><button class="btn" type="submit">دخول محلي كمدير (للتطوير فقط)</button><button class="btn" type="submit" name="as" value="member">دخول محلي كعضو</button></form>
       )}
       {!github && !devLogin && <div class="notice">لم يضبط تسجيل الدخول بعد. أضف GITHUB_CLIENT_ID و GITHUB_CLIENT_SECRET.</div>}
     </div>

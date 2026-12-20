@@ -28,6 +28,7 @@ const nav = [
   { href: "/blog", label: t("nav.blog"), key: "blog" },
   { href: "/team", label: t("nav.team"), key: "team" },
   { href: "/about", label: t("nav.about"), key: "about" },
+  { href: "/submit", label: t("nav.submit"), key: "submit" },
 ];
 ---
 <!doctype html>
@@ -69,7 +70,7 @@ const nav = [
             {settings.github_url && <a href={settings.github_url} rel="noopener" target="_blank" title={t("community.github")} aria-label={t("community.github")}><Icon name="github" /></a>}
           </span>
           {user ? (
-            <>{t("user.welcome", { name: user.name })}{reviewer && <> · <a href="/admin">{t("nav.dashboard")}</a></>} · <a href="/logout">{t("user.logout")}</a></>
+            <>{t("user.welcome", { name: user.name })} · <a href="/me">{t("nav.mine")}</a>{reviewer && <> · <a href="/admin">{t("nav.dashboard")}</a></>} · <a href="/logout">{t("user.logout")}</a></>
           ) : (
             <>{t("user.welcome", { name: t("user.guest") })} · <a href="/login">{t("user.login")}</a></>
           )}
@@ -80,7 +81,7 @@ const nav = [
       <div class={wide ? "wrap wide" : "wrap"}>
         <nav>
           {nav.map((n) => <a href={n.href} class={active === n.key ? "on" : ""}>{n.label}</a>)}
-          {reviewer && <a href="/admin/new">{t("nav.add")}</a>}
+          
         </nav>
         <form action="/search" method="get" role="search">
           <input type="search" name="q" value={q} placeholder={t("search.placeholder")} aria-label={t("search.button")} />

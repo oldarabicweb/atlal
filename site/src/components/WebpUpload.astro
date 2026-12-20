@@ -1,0 +1,26 @@
+<script>
+  for (const form of document.querySelectorAll<HTMLFormElement>("form[data-webp]")) {
+    form.addEventListener("submit", async (ev) => {
+      const input = form.querySelector<HTMLInputElement>("input[type=file]");
+      const file = input?.files?.[0];
+      if (!input || !file || file.type === "image/gif" || form.dataset.converted) return;
+      ev.preventDefault();
+      try {
+        const bmp = await createImageBitmap(file);
+        const scale = Math.min(1, 1600 / bmp.width);
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(bmp.width * scale);
+        canvas.height = Math.round(bmp.height * scale);
+        canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+        const blob: Blob | null = await new Promise((r) => canvas.toBlob(r, "image/webp", 0.82));
+        if (blob && (blob.size < file.size || file.type !== "image/webp")) {
+          const dt = new DataTransfer();
+          dt.items.add(new File([blob], file.name.replace(/\.\w+$/, "") + ".webp", { type: "image/webp" }));
+          input.files = dt.files;
+        }
+      } catch {}
+      form.dataset.converted = "1";
+      form.requestSubmit();
+    });
+  }
+</script>

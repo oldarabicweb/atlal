@@ -174,12 +174,9 @@ export async function topContributors(limit = 50) {
   return (
     await db()
       .prepare(
-        `SELECT u.id, u.name, u.github_login, COUNT(*) AS n FROM (
-           SELECT user_id FROM submissions WHERE state = 'accepted' AND user_id IS NOT NULL
-           UNION ALL SELECT user_id FROM memories WHERE state = 'accepted' AND user_id IS NOT NULL
-           UNION ALL SELECT user_id FROM screenshots WHERE state = 'accepted' AND user_id IS NOT NULL
-         ) c JOIN users u ON u.id = c.user_id
-         WHERE u.role = 'contributor'
+        `SELECT u.id, u.name, u.github_login, COUNT(*) AS n
+         FROM submissions s JOIN users u ON u.id = s.user_id
+         WHERE s.state = 'accepted' AND s.origin = 'public' AND u.role = 'contributor' AND u.blocked = 0
          GROUP BY u.id ORDER BY n DESC, u.name LIMIT ?`
       )
       .bind(limit)
