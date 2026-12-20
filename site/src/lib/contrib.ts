@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { domainOf, SCOPE_END_YEAR } from "@atlal/shared";
+import { domainOf, SCOPE_END_YEAR, normalizeArabic } from "@atlal/shared";
 import { saveEntry, createSubmission, findEntryByDomain, rejectSubmission, type EntryInput } from "./db";
 import { storeShot, deleteFile, MAX_IMAGE } from "./files";
 import { safeLink } from "./format";
@@ -278,4 +278,22 @@ export async function deleteAccount(userId: number) {
     db().prepare("UPDATE posts SET author_id = NULL WHERE author_id = ?").bind(userId),
     db().prepare("DELETE FROM users WHERE id = ?").bind(userId),
   ]);
+}
+
+const RESERVED_NAMES = ["أطلال", "اطلال", "فريق أطلال", "فريق الأطلال", "الإدارة", "مدير", "المدير", "مشرف", "زائر", "عضو", "عضو سابق", "admin", "administrator", "moderator", "atlal"];
+
+export async function setDisplayName(userId: number, raw: string): Promise<string | null> {
+  const name = raw.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, "").replace(/\s+/g, " ").trim();
+  const len = [...name].length;
+  if (len < 2) return "الاسم قصير جدا.";
+  if (len > 60) return "الاسم طويل جدا (٦٠ حرفا كحد أقصى).";
+  const norm = normalizeArabic(name);
+  if (RESERVED_NAMES.some((r) => normalizeArabic(r) === norm)) return "هذا الاسم محجوز.";
+  const others = (await db().prepare("SELECT name FROM users WHERE id <> ?").bind(userId).all<{ name: string }>()).results;
+  if (others.some((o) => normalizeArabic(o.name) === norm)) return "هذا الاسم يستخدمه عضو آخر.";
+  await db().batch([
+    db().prepare("UPDATE users SET name = ? WHERE id = ?").bind(name, userId),
+    db().prepare("UPDATE memories SET author_name = ? WHERE user_id = ?").bind(name, userId),
+  ]);
+  return null;
 }

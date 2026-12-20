@@ -5,13 +5,23 @@ import { rankFor } from "../lib/portal";
 import { num, relTime } from "../lib/format";
 import { env } from "cloudflare:workers";
 import { configured, endSession } from "../lib/auth";
-import { deleteAccount } from "../lib/contrib";
+import { deleteAccount, setDisplayName } from "../lib/contrib";
+import { invalidate } from "../lib/cache";
 
 const user = Astro.locals.user;
 if (!user) return Astro.redirect("/login?next=/me");
 let deleteError = "";
+let nameError = "";
+let nameSaved = false;
 if (Astro.request.method === "POST") {
   const f = await Astro.request.formData();
+  if (f.get("action") === "rename") {
+    nameError = (await setDisplayName(user.id, String(f.get("name") ?? ""))) ?? "";
+    if (!nameError) {
+      await invalidate(Astro as never, []);
+      return Astro.redirect("/me?renamed=1");
+    }
+  }
   if (f.get("action") === "delete_account") {
     if (user.role === "admin") deleteError = "المدير لا يحذف حسابه من هنا. اجعل غيرك مديرا ثم اطلب منه تغيير صلاحيتك أولا.";
     else if (String(f.get("confirm") ?? "").trim() !== "احذف") deleteError = "اكتب كلمة «احذف» للتأكيد.";
@@ -34,6 +44,7 @@ const STATE: Record<string, [string, string]> = { pending: ["بانتظار ال
 const ROLE: Record<string, string> = { admin: "الإدارة", reviewer: "مشرف", contributor: rankFor(accepted) };
 ---
 <Base title="مساهماتي" crumbs={[{ label: "مساهماتي" }]} noindex>
+  {Astro.url.searchParams.get("renamed") && <div class="notice ok">تغير اسمك الظاهر في كل مكان على أطلال.</div>}
   {linked && <div class="notice ok">ربط حساب {linked === "google" ? "Google" : "GitHub"} بعضويتك. يمكنك الدخول بأي منهما.</div>}
   {sent && <div class="notice ok">شكرا لك. وصلت مساهمتك وستظهر بعد مراجعتها.</div>}
   {user.blocked ? <div class="notice bad">حسابك موقوف عن المساهمة.</div> : null}
@@ -69,6 +80,16 @@ const ROLE: Record<string, string> = { admin: "الإدارة", reviewer: "مش�
           الرتبة: <span class="rank">{ROLE[user.role]}</span><br />
           مساهمات مقبولة: <b>{num(accepted)}</b>
         </div>
+      </section>
+      <section class="box">
+        <div class="box-head soft"><span>اسمك الظاهر</span></div>
+        <form class="box-body edit" method="post" style="font-size:12px">
+          {nameError && <div class="notice bad">{nameError}</div>}
+          <input type="hidden" name="action" value="rename" />
+          <p style="margin-top:0">الاسم الذي يظهر على ذكرياتك ومساهماتك وفي صفحة الفريق.</p>
+          <input type="text" name="name" value={user.name} required minlength="2" maxlength="60" />
+          <p><button class="btn" type="submit">حفظ الاسم</button></p>
+        </form>
       </section>
       <section class="box">
         <div class="box-head soft"><span>طرق الدخول</span></div>

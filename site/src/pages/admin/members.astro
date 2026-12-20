@@ -1,7 +1,7 @@
 ---
 import Base from "../../layouts/Base.astro";
 import { isAdmin } from "../../lib/auth";
-import { listMembers, setRole, setBlocked } from "../../lib/contrib";
+import { listMembers, setRole, setBlocked, setDisplayName } from "../../lib/contrib";
 import { num, relTime } from "../../lib/format";
 import { invalidate } from "../../lib/cache";
 
@@ -14,7 +14,11 @@ if (Astro.request.method === "POST") {
   const uid = Number(f.get("uid"));
   const action = String(f.get("action") ?? "");
   if (!uid) errors.push("عضو غير معروف.");
-  else if (uid === me.id) errors.push("لا يمكنك تغيير صلاحياتك أو إيقاف حسابك بنفسك.");
+  else if (action === "rename") {
+    const err = await setDisplayName(uid, String(f.get("name") ?? ""));
+    if (err) errors.push(err);
+    else flash = "تغير الاسم.";
+  } else if (uid === me.id) errors.push("لا يمكنك تغيير صلاحياتك أو إيقاف حسابك بنفسك.");
   else if (action === "role") {
     await setRole(uid, String(f.get("role") ?? ""));
     flash = "تغيرت الصلاحية.";
@@ -57,6 +61,14 @@ const ROLE: Record<string, string> = { contributor: "عضو", reviewer: "مشر�
             <tr>
               <td>
                 <span class="t-title">{m.name}</span>
+                <details>
+                  <summary class="t-desc" style="cursor:pointer">تعديل الاسم</summary>
+                  <form method="post" style="display:flex;gap:4px;margin-top:4px">
+                    <input type="hidden" name="uid" value={m.id} /><input type="hidden" name="action" value="rename" />
+                    <input type="text" name="name" value={m.name} required minlength="2" maxlength="60" />
+                    <button class="btn" type="submit">حفظ</button>
+                  </form>
+                </details>
                 {m.github_login && <div class="t-desc" dir="ltr" style="text-align:right"><a href={`https://github.com/${encodeURIComponent(m.github_login)}`} rel="noopener" target="_blank">@{m.github_login}</a></div>}
                 {m.has_google ? <div class="t-desc">Google</div> : null}
                 {m.blocked ? <div><span class="badge-state removed">موقوف</span>{m.blocked_note && <span class="t-desc"> {m.blocked_note}</span>}</div> : null}
