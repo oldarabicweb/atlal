@@ -459,6 +459,18 @@ export async function publishEntry(id: number, userId: number | null, summary = 
   await reindexEntry(id);
 }
 
+export async function unpublishEntry(id: number, userId: number) {
+  const e = await db().prepare("SELECT state FROM entries WHERE id = ?").bind(id).first<{ state: string }>();
+  if (e?.state !== "published") return false;
+  await db().prepare("UPDATE entries SET state = 'draft', published_at = NULL, updated_at = datetime('now') WHERE id = ?").bind(id).run();
+  const sub = await db().prepare("SELECT id FROM submissions WHERE entry_id = ? AND kind = 'entry' ORDER BY id DESC LIMIT 1").bind(id).first<{ id: number }>();
+  if (sub) await db().prepare("UPDATE submissions SET state = 'pending', reviewer_id = NULL, reviewed_at = NULL, note = '' WHERE id = ?").bind(sub.id).run();
+  else await createSubmission("entry", id, "admin", {}, userId);
+  await writeRevision(id, userId, "إعادة إلى المسودة");
+  await reindexEntry(id);
+  return true;
+}
+
 export async function rejectSubmission(submissionId: number, userId: number | null, note: string) {
   const s = await db().prepare("SELECT id, kind, entry_id FROM submissions WHERE id = ?").bind(submissionId).first<{ id: number; kind: string; entry_id: number | null }>();
   if (!s) return;

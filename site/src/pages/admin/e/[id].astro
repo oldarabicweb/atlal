@@ -3,7 +3,7 @@ import Base from "../../../layouts/Base.astro";
 import EntryForm from "../../../components/EntryForm.astro";
 import { env } from "cloudflare:workers";
 import {
-  getEntry, getTerms, getSubsections, saveEntry, publishEntry, writeRevision, reindexEntry,
+  getEntry, getTerms, getSubsections, saveEntry, publishEntry, unpublishEntry, writeRevision, reindexEntry,
   rejectSubmission, purgeEntry, redactText, addScreenshot, updateScreenshots,
 } from "../../../lib/db";
 import { parseEntryForm, validateEntry, scopeWarning } from "../../../lib/forms";
@@ -46,6 +46,11 @@ if (Astro.request.method === "POST") {
     await publishEntry(id, uid);
     await invalidate(Astro as never, [current.slug]);
     return Astro.redirect(`/e/${current.slug}`);
+  } else if (action === "unpublish") {
+    if (await unpublishEntry(id, uid)) {
+      await invalidate(Astro as never, [current.slug]);
+      flash = "أعيد المدخل إلى المسودات، وعاد إلى قائمة المراجعة.";
+    }
   } else if (action === "reject") {
     const sub = await env.DB.prepare("SELECT id FROM submissions WHERE entry_id = ? AND kind = 'entry' AND state = 'pending'").bind(id).first<{ id: number }>();
     if (sub) await rejectSubmission(sub.id, uid, String(f.get("note") ?? ""));
@@ -185,6 +190,16 @@ const warn = scopeWarning(e);
           <p><button class="btn" type="submit">احذف النص</button></p>
         </form>
       </section>
+      {!isDraft && (
+        <section class="box">
+          <div class="box-head soft"><span>إعادة إلى المسودة</span></div>
+          <form method="post" class="box-body edit">
+            <input type="hidden" name="action" value="unpublish" />
+            <p class="t-desc" style="margin-top:0">يخفي المدخل عن الزوار ويعيده إلى قائمة المراجعة. لا يحذف شيئا، ويسجل في تاريخ المدخل.</p>
+            <button class="btn" type="submit" onclick="return confirm('إخفاء المدخل وإعادته إلى المسودات؟')">أعد إلى المسودة</button>
+          </form>
+        </section>
+      )}
       {!isDraft && (
         <section class="box">
           <div class="box-head soft"><span>حذف المدخل</span></div>
