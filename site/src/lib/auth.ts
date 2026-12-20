@@ -70,21 +70,71 @@ export function endSession(cookies: AstroCookies) {
   cookies.delete(COOKIE, { path: "/" });
 }
 
-export async function upsertGithubUser(login: string, name: string): Promise<number> {
-  const admins = (configured(env.ADMIN_GITHUB_LOGINS) ? env.ADMIN_GITHUB_LOGINS : "")
+export type Provider = "github" | "google";
+const PROVIDER_COLUMN: Record<Provider, string> = { github: "github_login", google: "google_sub" };
+
+function adminLogins() {
+  return (configured(env.ADMIN_GITHUB_LOGINS) ? env.ADMIN_GITHUB_LOGINS : "")
     .split(",")
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
-  const isAdmin = admins.includes(login.toLowerCase());
-  const existing = await env.DB.prepare("SELECT id, role FROM users WHERE github_login = ?").bind(login).first<{ id: number; role: string }>();
+}
+
+export async function signInWith(
+  provider: Provider,
+  externalId: string,
+  name: string,
+  current: SessionUser | null
+): Promise<{ uid: number } | { error: string }> {
+  const col = PROVIDER_COLUMN[provider];
+  const promote = provider === "github" && adminLogins().includes(externalId.toLowerCase());
+  const existing = await env.DB.prepare(`SELECT id, role FROM users WHERE ${col} = ?`).bind(externalId).first<{ id: number; role: string }>();
   if (existing) {
-    if (isAdmin && existing.role !== "admin") await env.DB.prepare("UPDATE users SET role = 'admin' WHERE id = ?").bind(existing.id).run();
-    return existing.id;
+    if (current && current.id !== existing.id) return { error: "linked" };
+    if (promote && existing.role !== "admin") await env.DB.prepare("UPDATE users SET role = 'admin' WHERE id = ?").bind(existing.id).run();
+    return { uid: existing.id };
   }
-  const r = await env.DB.prepare("INSERT INTO users (github_login, name, role) VALUES (?, ?, ?) RETURNING id")
-    .bind(login, name || login, isAdmin ? "admin" : "contributor")
+  if (current) {
+    await env.DB.prepare(`UPDATE users SET ${col} = ?, role = CASE WHEN ? = 1 THEN 'admin' ELSE role END WHERE id = ?`)
+      .bind(externalId, promote ? 1 : 0, current.id)
+      .run();
+    return { uid: current.id };
+  }
+  const r = await env.DB.prepare(`INSERT INTO users (${col}, name, role) VALUES (?, ?, ?) RETURNING id`)
+    .bind(externalId, name.trim().slice(0, 80) || "عضو", promote ? "admin" : "contributor")
     .first<{ id: number }>();
-  return r!.id;
+  return { uid: r!.id };
+}
+
+export async function upsertGithubUser(login: string, name: string): Promise<number> {
+  const r = await signInWith("github", login, name || login, null);
+  if ("error" in r) throw new Error(r.error);
+  return r.uid;
+}
+
+export function safeNext(next: string | null | undefined): string {
+  const n = next ?? "";
+  return n.startsWith("/") && !n.startsWith("//") && !n.startsWith("/\\") ? n : "/";
+}
+
+const OAUTH = "atlal_oauth";
+
+export async function beginOAuth(cookies: AstroCookies, url: URL): Promise<string> {
+  const state = crypto.randomUUID();
+  const next = safeNext(url.searchParams.get("next"));
+  cookies.set(OAUTH, await sign(JSON.stringify({ state, next })), { path: "/auth", httpOnly: true, sameSite: "lax", secure: url.protocol === "https:", maxAge: 600 });
+  return state;
+}
+
+export async function finishOAuth(cookies: AstroCookies, url: URL): Promise<{ next: string; code: string } | { error: string }> {
+  const raw = await verify(cookies.get(OAUTH)?.value);
+  cookies.delete(OAUTH, { path: "/auth" });
+  if (!raw) return { error: "expired" };
+  const { state, next } = JSON.parse(raw) as { state: string; next: string };
+  if (url.searchParams.get("state") !== state) return { error: "state" };
+  const code = url.searchParams.get("code");
+  if (!code) return { error: "cancelled" };
+  return { next: safeNext(next), code };
 }
 
 export async function gatePassed(cookies: AstroCookies): Promise<boolean> {

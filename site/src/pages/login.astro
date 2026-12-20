@@ -1,32 +1,51 @@
 ---
 import Base from "../layouts/Base.astro";
+import Icon from "../components/Icon.astro";
 import { env } from "cloudflare:workers";
-import { upsertGithubUser, startSession, configured } from "../lib/auth";
+import { upsertGithubUser, startSession, configured, safeNext } from "../lib/auth";
 
-const next = Astro.url.searchParams.get("next") || "/admin";
-const safeNext = next.startsWith("/") && !next.startsWith("//") ? next : "/admin";
+const next = safeNext(Astro.url.searchParams.get("next"));
 const local = ["localhost", "127.0.0.1"].includes(Astro.url.hostname);
 const devLogin = env.DEV_LOGIN === "1" && local;
 const github = configured(env.GITHUB_CLIENT_ID) && configured(env.GITHUB_CLIENT_SECRET);
+const google = configured(env.GOOGLE_CLIENT_ID) && configured(env.GOOGLE_CLIENT_SECRET);
 
 if (Astro.request.method === "POST" && devLogin) {
   const asMember = (await Astro.request.formData().catch(() => null))?.get("as") === "member";
   const uid = asMember ? await upsertGithubUser("dev-member", "عضو تجريبي") : await upsertGithubUser("dev-admin", "المدير المحلي");
   if (!asMember) await env.DB.prepare("UPDATE users SET role = 'admin' WHERE id = ?").bind(uid).run();
   await startSession(Astro.cookies, uid, false);
-  return Astro.redirect(safeNext);
+  return Astro.redirect(next);
 }
+if (Astro.locals.user && !Astro.url.searchParams.get("error")) return Astro.redirect(next);
+
+const ERRORS: Record<string, string> = {
+  expired: "انتهت مهلة تسجيل الدخول. حاول مرة أخرى.",
+  state: "طلب تسجيل الدخول غير صالح. حاول مرة أخرى.",
+  cancelled: "ألغي تسجيل الدخول.",
+  refused: "رفض مزود الحساب تسجيل الدخول. حاول مرة أخرى.",
+  profile: "تعذر قراءة بيانات حسابك. حاول مرة أخرى.",
+  linked: "هذا الحساب مربوط بالفعل بعضوية أخرى في أطلال.",
+  off: "طريقة الدخول هذه غير متاحة حاليا.",
+};
+const error = ERRORS[Astro.url.searchParams.get("error") ?? ""];
+const q = `?next=${encodeURIComponent(next)}`;
 ---
 <Base title="تسجيل الدخول" crumbs={[{ label: "تسجيل الدخول" }]} noindex>
   <section class="box" style="max-width:480px">
     <div class="box-head"><span>تسجيل الدخول</span></div>
     <div class="box-body">
-      <p>سجل الدخول لتقترح المواقع وتضيف ذكرياتك ولقطات الشاشة والتصحيحات. نستخدم حساب GitHub لنشكرك باسمك ولنحمي الأطلال من الرسائل المزعجة.</p>
-      {github && <p><a class="btn primary" href={`/auth/github?next=${encodeURIComponent(safeNext)}`}>الدخول بحساب GitHub</a></p>}
+      {error && <div class="notice bad">{error}</div>}
+      <p>سجل الدخول لتقترح المواقع وتضيف ذكرياتك ولقطات الشاشة والتصحيحات. لا نطلب بريدك الإلكتروني، نأخذ اسمك فقط لنشكرك به.</p>
+      <div class="login-buttons">
+        {google && <a class="btn login-btn" href={`/auth/google${q}`}><span class="g">G</span> الدخول بحساب Google</a>}
+        {github && <a class="btn login-btn" href={`/auth/github${q}`}><Icon name="github" /> الدخول بحساب GitHub</a>}
+      </div>
       {devLogin && (
-        <form method="post" class="btn-row"><button class="btn" type="submit">دخول محلي كمدير (للتطوير فقط)</button><button class="btn" type="submit" name="as" value="member">دخول محلي كعضو</button></form>
+        <form method="post" class="btn-row" style="margin-top:10px"><button class="btn" type="submit">دخول محلي كمدير (للتطوير فقط)</button><button class="btn" type="submit" name="as" value="member">دخول محلي كعضو</button></form>
       )}
-      {!github && !devLogin && <div class="notice">لم يضبط تسجيل الدخول بعد. أضف GITHUB_CLIENT_ID و GITHUB_CLIENT_SECRET.</div>}
+      {!github && !google && !devLogin && <div class="notice">لم يضبط تسجيل الدخول بعد.</div>}
+      <p class="t-desc">تسجيل الدخول لأول مرة ينشئ عضويتك تلقائيا. يمكنك ربط الحسابين بعضوية واحدة من صفحة «مساهماتي». اقرأ <a href="/privacy">سياسة الخصوصية</a>.</p>
     </div>
   </section>
 </Base>

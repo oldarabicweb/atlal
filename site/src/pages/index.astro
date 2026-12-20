@@ -3,27 +3,22 @@ import Base from "../layouts/Base.astro";
 import EntryTable from "../components/EntryTable.astro";
 import Icon from "../components/Icon.astro";
 import { getSections, getStats, latestEntries } from "../lib/db";
-import { listPosts, getChrome, listTeam, roleMembers, LEVELS } from "../lib/portal";
+import { listPosts, getChrome, teamGroups } from "../lib/portal";
 import { num, relTime } from "../lib/format";
 import { cachePage } from "../lib/cache";
 import { t } from "../i18n";
 
-const [sections, stats, latest, announcements, blog, chrome, team, roles] = await Promise.all([
+const [sections, stats, latest, announcements, blog, chrome, groups] = await Promise.all([
   getSections(),
   getStats(),
   latestEntries(8),
   listPosts({ kind: "announcement", limit: 5 }),
   listPosts({ kind: "blog", limit: 5 }),
   getChrome(),
-  listTeam(),
-  roleMembers(),
+  teamGroups(),
 ]);
 cachePage(Astro, []);
-const levelName = Object.fromEntries(LEVELS);
-const teamMini = [
-  ...roles.map((r) => ({ name: r.name, role: r.role === "admin" ? "الإدارة" : "مشرف" })),
-  ...team.filter((m) => !roles.some((r) => r.name === m.name)).map((m) => ({ name: m.name, role: m.role_title || levelName[m.level] })),
-].slice(0, 8);
+const teamMini = groups.flatMap(([, label, cards]) => cards.map((c) => ({ name: c.name, role: c.role || label }))).slice(0, 8);
 const { settings } = chrome;
 ---
 <Base active="home" wide>

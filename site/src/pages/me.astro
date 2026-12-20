@@ -3,10 +3,30 @@ import Base from "../layouts/Base.astro";
 import { mySubmissions } from "../lib/contrib";
 import { rankFor } from "../lib/portal";
 import { num, relTime } from "../lib/format";
+import { env } from "cloudflare:workers";
+import { configured, endSession } from "../lib/auth";
+import { deleteAccount } from "../lib/contrib";
 
 const user = Astro.locals.user;
 if (!user) return Astro.redirect("/login?next=/me");
+let deleteError = "";
+if (Astro.request.method === "POST") {
+  const f = await Astro.request.formData();
+  if (f.get("action") === "delete_account") {
+    if (user.role === "admin") deleteError = "المدير لا يحذف حسابه من هنا. اجعل غيرك مديرا ثم اطلب منه تغيير صلاحيتك أولا.";
+    else if (String(f.get("confirm") ?? "").trim() !== "احذف") deleteError = "اكتب كلمة «احذف» للتأكيد.";
+    else {
+      await deleteAccount(user.id);
+      endSession(Astro.cookies);
+      return Astro.redirect("/?account=deleted");
+    }
+  }
+}
 const items = await mySubmissions(user.id);
+const ids = await env.DB.prepare("SELECT github_login, google_sub FROM users WHERE id = ?").bind(user.id).first<{ github_login: string | null; google_sub: string | null }>();
+const linked = Astro.url.searchParams.get("linked");
+const canGithub = configured(env.GITHUB_CLIENT_ID);
+const canGoogle = configured(env.GOOGLE_CLIENT_ID);
 const sent = Astro.url.searchParams.get("sent");
 const accepted = items.filter((i) => i.state === "accepted").length;
 const KIND: Record<string, string> = { entry: "اقتراح موقع", edit: "تصحيح", screenshot: "لقطة شاشة", memory: "ذكرى", translation: "ترجمة" };
@@ -14,6 +34,7 @@ const STATE: Record<string, [string, string]> = { pending: ["بانتظار ال
 const ROLE: Record<string, string> = { admin: "الإدارة", reviewer: "مشرف", contributor: rankFor(accepted) };
 ---
 <Base title="مساهماتي" crumbs={[{ label: "مساهماتي" }]} noindex>
+  {linked && <div class="notice ok">ربط حساب {linked === "google" ? "Google" : "GitHub"} بعضويتك. يمكنك الدخول بأي منهما.</div>}
   {sent && <div class="notice ok">شكرا لك. وصلت مساهمتك وستظهر بعد مراجعتها.</div>}
   {user.blocked ? <div class="notice bad">حسابك موقوف عن المساهمة.</div> : null}
   <div class="layout">
@@ -48,6 +69,24 @@ const ROLE: Record<string, string> = { admin: "الإدارة", reviewer: "مش�
           الرتبة: <span class="rank">{ROLE[user.role]}</span><br />
           مساهمات مقبولة: <b>{num(accepted)}</b>
         </div>
+      </section>
+      <section class="box">
+        <div class="box-head soft"><span>طرق الدخول</span></div>
+        <div class="box-body" style="font-size:12.5px;line-height:2">
+          GitHub: {ids?.github_login ? <b dir="ltr">@{ids.github_login}</b> : canGithub ? <a href="/auth/github?next=/me">اربط حساب GitHub</a> : "غير مربوط"}<br />
+          Google: {ids?.google_sub ? <b>مربوط</b> : canGoogle ? <a href="/auth/google?next=/me">اربط حساب Google</a> : "غير مربوط"}
+        </div>
+      </section>
+      <section class="box">
+        <div class="box-head soft"><span>حذف حسابي</span></div>
+        <form class="box-body edit" method="post" style="font-size:12px">
+          {deleteError && <div class="notice bad">{deleteError}</div>}
+          <input type="hidden" name="action" value="delete_account" />
+          <p style="margin-top:0">يحذف عضويتك واسمك وربط حساباتك نهائيا، ويلغي مساهماتك المعلقة. ما قبل ونشر يبقى في الأطلال دون اسمك. التفاصيل في <a href="/privacy">سياسة الخصوصية</a>.</p>
+          <label>اكتب «احذف» للتأكيد</label>
+          <input type="text" name="confirm" autocomplete="off" />
+          <p><button class="btn danger" type="submit">احذف حسابي نهائيا</button></p>
+        </form>
       </section>
       <section class="box">
         <div class="box-head soft"><span>ساهم</span></div>

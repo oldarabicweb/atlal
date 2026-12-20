@@ -58,6 +58,7 @@ const ROLE: Record<string, string> = { contributor: "عضو", reviewer: "مشر�
               <td>
                 <span class="t-title">{m.name}</span>
                 {m.github_login && <div class="t-desc" dir="ltr" style="text-align:right"><a href={`https://github.com/${encodeURIComponent(m.github_login)}`} rel="noopener" target="_blank">@{m.github_login}</a></div>}
+                {m.has_google ? <div class="t-desc">Google</div> : null}
                 {m.blocked ? <div><span class="badge-state removed">موقوف</span>{m.blocked_note && <span class="t-desc"> {m.blocked_note}</span>}</div> : null}
               </td>
               <td>

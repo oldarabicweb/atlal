@@ -221,6 +221,7 @@ export type Member = {
   id: number;
   name: string;
   github_login: string | null;
+  has_google: number;
   role: string;
   blocked: number;
   blocked_note: string;
@@ -235,7 +236,7 @@ export async function listMembers(q = "") {
   return (
     await db()
       .prepare(
-        `SELECT u.id, u.name, u.github_login, u.role, u.blocked, u.blocked_note, u.created_at,
+        `SELECT u.id, u.name, u.github_login, u.google_sub IS NOT NULL AS has_google, u.role, u.blocked, u.blocked_note, u.created_at,
            COALESCE(SUM(s.state = 'accepted'), 0) AS accepted,
            COALESCE(SUM(s.state = 'pending'), 0) AS pending,
            COALESCE(SUM(s.state = 'rejected'), 0) AS rejected
@@ -264,4 +265,18 @@ export async function setBlocked(userId: number, blocked: boolean, note: string,
     const ids = (await db().prepare("SELECT id FROM submissions WHERE user_id = ? AND state = 'pending'").bind(userId).all<{ id: number }>()).results;
     for (const { id } of ids) await rejectAny(id, reviewerId, note.trim() || "حساب موقوف");
   }
+}
+
+export async function deleteAccount(userId: number) {
+  const pending = (await db().prepare("SELECT id FROM submissions WHERE user_id = ? AND state = 'pending'").bind(userId).all<{ id: number }>()).results;
+  for (const { id } of pending) await rejectAny(id, userId, "حذف صاحبها حسابه");
+  await db().batch([
+    db().prepare("UPDATE memories SET user_id = NULL, author_name = 'عضو سابق' WHERE user_id = ?").bind(userId),
+    db().prepare("UPDATE screenshots SET user_id = NULL WHERE user_id = ?").bind(userId),
+    db().prepare("UPDATE revisions SET user_id = NULL WHERE user_id = ?").bind(userId),
+    db().prepare("UPDATE submissions SET user_id = NULL WHERE user_id = ?").bind(userId),
+    db().prepare("UPDATE submissions SET reviewer_id = NULL WHERE reviewer_id = ?").bind(userId),
+    db().prepare("UPDATE posts SET author_id = NULL WHERE author_id = ?").bind(userId),
+    db().prepare("DELETE FROM users WHERE id = ?").bind(userId),
+  ]);
 }

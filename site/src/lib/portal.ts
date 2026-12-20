@@ -190,3 +190,22 @@ export function rankFor(n: number): string {
   if (n >= 5) return "عضو";
   return "عضو جديد";
 }
+
+export type TeamCard = { name: string; role: string; level: string; link: string; github: string; note: string };
+
+export async function teamGroups(): Promise<[string, string, TeamCard[]][]> {
+  const [team, roles] = await Promise.all([listTeam(), roleMembers()]);
+  const groups = new Map<string, TeamCard[]>(LEVELS.map(([k]) => [k, []]));
+  const listed = new Set<string>();
+  for (const m of team) {
+    groups.get(m.level)!.push({ name: m.name, role: m.role_title, level: m.level, link: m.link, github: m.github, note: m.note });
+    if (m.github) listed.add(`gh:${m.github.toLowerCase()}`);
+    listed.add(`name:${m.name.trim()}`);
+  }
+  for (const r of roles) {
+    if (listed.has(`name:${r.name.trim()}`) || (r.github_login && listed.has(`gh:${r.github_login.toLowerCase()}`))) continue;
+    const level = r.role === "admin" ? "admin" : "reviewer";
+    groups.get(level)!.push({ name: r.name, role: r.role === "admin" ? "إدارة الأطلال" : "مراجعة المحتوى", level, link: "", github: r.github_login ?? "", note: "" });
+  }
+  return LEVELS.map(([k, label]) => [k, label, groups.get(k)!] as [string, string, TeamCard[]]).filter(([, , cards]) => cards.length > 0);
+}

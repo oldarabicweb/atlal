@@ -4,6 +4,7 @@ import { canReview } from "../lib/auth";
 import { getChrome } from "../lib/portal";
 import { t } from "../i18n";
 import Icon from "../components/Icon.astro";
+import Logo from "../components/Logo.astro";
 
 interface Props {
   title?: string;
@@ -39,7 +40,10 @@ const nav = [
     <title>{fullTitle}</title>
     <meta name="description" content={description ?? t("site.description")} />
     {noindex && <meta name="robots" content="noindex" />}
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="theme-color" content="#2c4a6e" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600&family=Noto+Naskh+Arabic:wght@400;600;700&display=swap" rel="stylesheet" />
@@ -63,7 +67,7 @@ const nav = [
   <body>
     <header class="site-head">
       <div class={wide ? "wrap wide" : "wrap"}>
-        <a class="logo" href="/"><b>{t("site.name")}</b><small>{t("site.tagline")}</small></a>
+        <a class="logo" href="/" aria-label={t("site.name")}><Logo height={30} /><small>{t("site.tagline")}</small></a>
         <div class="userbar">
           <span class="social">
             {settings.discord_url && <a href={settings.discord_url} rel="noopener" target="_blank" title={t("community.discord")} aria-label={t("community.discord")}><Icon name="discord" /></a>}
@@ -72,7 +76,7 @@ const nav = [
           {user ? (
             <>{t("user.welcome", { name: user.name })} · <a href="/me">{t("nav.mine")}</a>{reviewer && <> · <a href="/admin">{t("nav.dashboard")}</a></>} · <a href="/logout">{t("user.logout")}</a></>
           ) : (
-            <>{t("user.welcome", { name: t("user.guest") })} · <a href="/login">{t("user.login")}</a></>
+            <>{t("user.welcome", { name: t("user.guest") })} · <a href={Astro.url.pathname === "/login" ? "/login" : `/login?next=${encodeURIComponent(Astro.url.pathname + Astro.url.search)}`}>{t("user.login")}</a></>
           )}
         </div>
       </div>
@@ -115,6 +119,7 @@ const nav = [
           {t("footer.license")} <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ar" rel="license">المشاع الإبداعي CC BY-SA 4.0</a>
           · <a href="/open-data">{t("footer.open_data")}</a>
           · <a href="/team">{t("nav.team")}</a>
+          · <a href="/privacy">{t("footer.privacy")}</a>
           {settings.discord_url && <> · <a href={settings.discord_url} rel="noopener" target="_blank">Discord</a></>}
           {settings.github_url && <> · <a href={settings.github_url} rel="noopener" target="_blank">GitHub</a></>}
           · <button class="numtoggle" id="numtoggle" type="button">{t("footer.numerals")}</button>

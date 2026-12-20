@@ -21,6 +21,8 @@ export default defineConfig(({ mode }) => ({
       ADMIN_TOKEN: bindings.secret(),
       GITHUB_CLIENT_ID: bindings.secret(),
       GITHUB_CLIENT_SECRET: bindings.secret(),
+      GOOGLE_CLIENT_ID: bindings.secret(),
+      GOOGLE_CLIENT_SECRET: bindings.secret(),
       SITE_PASSWORD: bindings.secret(),
       ADMIN_GITHUB_LOGINS: bindings.secret(),
       DEV_LOGIN: bindings.secret(),

@@ -2,7 +2,7 @@ import { defineMiddleware } from "astro:middleware";
 import { env } from "cloudflare:workers";
 import { readSession, gatePassed, canReview, configured } from "./lib/auth";
 
-const OPEN_PATHS = ["/gate", "/favicon.svg", "/favicon.ico"];
+const OPEN_PATHS = ["/gate", "/privacy", "/favicon.svg", "/favicon.ico", "/apple-touch-icon.png", "/icon-512.png", "/logo.svg"];
 
 export const onRequest = defineMiddleware(async (ctx, next) => {
   const path = ctx.url.pathname;
@@ -16,7 +16,7 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
   ctx.locals.cacheable = !ctx.locals.user && !configured(env.SITE_PASSWORD) && ctx.request.method === "GET";
 
   if (path.startsWith("/admin") && !canReview(ctx.locals.user)) {
-    return ctx.redirect(`/login?next=${encodeURIComponent(path)}`);
+    return ctx.redirect(ctx.locals.user ? "/me" : `/login?next=${encodeURIComponent(path)}`);
   }
 
   const res = await next();
