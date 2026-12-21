@@ -37,6 +37,13 @@ const FOUNDING = new RegExp(
   "i"
 );
 
+const MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December";
+const FOUNDING_VERBS = [...FOUNDING_AR, "founded", "established", "launched"];
+const FOUNDING_WIDE = new RegExp(
+  `(${FOUNDING_VERBS.join("|")})[^\\n]{0,100}?(?:\\b(?:in|on)\\s+(?:(?:${MONTHS})\\s+)?|${looseAlef("عام")}\\s+|${looseAlef("العام")}\\s+|سنة\\s+)((?:19|20)\\d\\d)\\b`,
+  "i"
+);
+
 function trimQuote(sentence: string, at: number): string {
   const s = sentence.replace(/[.!?؟؛،,\s]+$/u, "").trim();
   if (s.length <= QUOTE_MAX) return s;
@@ -66,7 +73,7 @@ export function findClaims(lines: string[], captureYear: number): Claim[] {
         const y = after.match(/\b((?:19|20)\d\d)\b/);
         if (y && plausible(Number(y[1]), captureYear)) push({ kind: "copyright", year: Number(y[1]), quote: trimQuote(sentence, c.index) });
       }
-      const f = FOUNDING.exec(sentence);
+      const f = FOUNDING.exec(sentence) ?? FOUNDING_WIDE.exec(sentence);
       if (f && plausible(Number(f[2]), captureYear)) push({ kind: "founding", year: Number(f[2]), quote: trimQuote(sentence, f.index) });
     }
   }

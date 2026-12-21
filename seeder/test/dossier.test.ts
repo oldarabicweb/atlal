@@ -153,3 +153,27 @@ describe("aboutCandidates weak words", () => {
     expect(aboutCandidates([cap("http://a.com/index.php?page=about")]).map((c) => c.original)).toEqual(["http://a.com/index.php?page=about"]);
   });
 });
+
+describe("findClaims with a long gap between the verb and the year", () => {
+  it("reads a launch date after a company name", () => {
+    const line = "launched by Business Optimization Consultants (B.O.C.) in October 1998. B.O.C. is a";
+    const c = findClaims([line], 1999).filter((x) => x.kind === "founding");
+    expect(c.map((x) => x.year)).toEqual([1998]);
+  });
+  it("reads an Arabic launch year after a long description", () => {
+    const line = "انطلق الموقع على يد مجموعة من المتطوعين من مختلف الدول العربية المهتمين بالبرمجة والتصميم عام 2002";
+    expect(findClaims([line], 2006).filter((x) => x.kind === "founding").map((x) => x.year)).toEqual([2002]);
+  });
+  it("does not stretch a common verb like began that far", () => {
+    const line = "the story began when a large group of excited members decided to write about everything, in 1999";
+    expect(findClaims([line], 2004).filter((x) => x.kind === "founding")).toEqual([]);
+  });
+  it("does not stretch since that far", () => {
+    const line = "since the forum moved to a new server with more memory and a faster disk, pages load quicker than in 2005";
+    expect(findClaims([line], 2008).filter((x) => x.kind === "founding")).toEqual([]);
+  });
+  it("does not stretch to a bare year that is not introduced as a date", () => {
+    const line = "launched a new design for members who asked for darker colors and bigger fonts, see the 2005 poll results";
+    expect(findClaims([line], 2008).filter((x) => x.kind === "founding")).toEqual([]);
+  });
+});
