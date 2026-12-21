@@ -6,6 +6,8 @@ Thank you for helping preserve the old Arabic web. There are three ways to help,
 2. **Translate an entry.** Entry stories are translated on the site, on each entry page, and reviewed there.
 3. **Improve the interface or the code.** That happens here.
 
+To ask a question or talk an idea through first, join us on [Discord](https://discord.gg/uEmWUKrMrQ).
+
 ## Interface translations
 
 Interface text lives in `site/src/i18n/`. See [site/src/i18n/README.md](site/src/i18n/README.md). Small fixes can be made directly in the GitHub editor and sent as a pull request.

@@ -99,6 +99,8 @@ cd site && pnpm exec astro check
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Interface translations happen in this repository; entries and their translations are added and reviewed on the site.
 
+Questions, ideas and memories of the old Arabic web are welcome on [Discord](https://discord.gg/uEmWUKrMrQ).
+
 ## Automation
 
 1. **Tests** run on every pull request and on every push to `master`.
