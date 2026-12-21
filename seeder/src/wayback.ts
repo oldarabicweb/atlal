@@ -209,7 +209,7 @@ export class Fetcher {
     const arabic = [`%D9%85%D9%86${sep}%D9%86%D8%AD%D9%86`, "%D9%86%D8%A8%D8%B0%D8%A9", `%D8%B9%D9%86${sep}%D8%A7%D9%84%D9%85%D9%88%D9%82%D8%B9`, `%D8%B9%D9%86${sep}%D8%A7%D9%84%D9%85%D9%86%D8%AA%D8%AF%D9%89`, "%D8%AA%D8%B9%D8%B1%D9%8A%D9%81"];
     q.append("filter", `original:(?i).*(about|who-?we|whoweare|history|intro|profile|nabza|nabtha|${arabic.join("|")}).*`);
     const r = await this.get(`https://web.archive.org/cdx/search/cdx?${q}`);
-    if (r.status !== 200) return [];
+    if (r.status !== 200) throw new Error(`about page lookup failed with ${r.status}`);
     const text = r.body.toString("utf8").trim();
     if (!text) return [];
     return parseCdx(JSON.parse(text));

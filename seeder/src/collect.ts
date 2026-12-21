@@ -1,5 +1,5 @@
 import { SCOPE_END_YEAR } from "@atlal/shared";
-import { type Fetcher, pickSnapshots, snapshotUrls, type Capture } from "./wayback.ts";
+import { type Fetcher, pickSnapshots, snapshotUrls, type Capture, RateLimited } from "./wayback.ts";
 import { decodeHtml, hasArabic } from "./extract.ts";
 import { pageText, findClaims, aboutCandidates, aboutQuote, sitelinksOf, cleanReferences } from "./dossier.ts";
 
@@ -9,36 +9,51 @@ export type Item = { kind: "about" | "founding" | "copyright" | "wikipedia" | "r
 const dateOf = (ts: string) => `${ts.slice(0, 4)}-${ts.slice(4, 6)}-${ts.slice(6, 8)}`;
 const langOf = (s: string) => (hasArabic(s) ? "ar" : "en");
 
-async function readLines(archive: Fetcher, raw: string): Promise<string[] | null> {
+type Pages = { incomplete: boolean };
+
+async function readLines(archive: Fetcher, raw: string, run: Pages): Promise<string[] | null> {
   const r = await archive.get(raw);
+  if (r.status === 0 || r.status === 429 || r.status >= 500) run.incomplete = true;
   if (r.status !== 200) return null;
   return pageText(decodeHtml(r.body, r.contentType).html);
+}
+
+async function orNothing<T>(run: Pages, work: () => Promise<T[]>): Promise<T[]> {
+  try {
+    return await work();
+  } catch (err) {
+    if (err instanceof RateLimited) throw err;
+    run.incomplete = true;
+    return [];
+  }
 }
 
 function claimItems(lines: string[], year: number, url: string, captured: string): Item[] {
   return findClaims(lines, year).map((c) => ({ ...c, url, captured, lang: langOf(c.quote) }));
 }
 
-export async function collectArchive(domain: string, archive: Fetcher): Promise<Item[]> {
+export async function collectArchive(domain: string, archive: Fetcher): Promise<{ items: Item[]; incomplete: boolean }> {
+  const run: Pages = { incomplete: false };
   const items: Item[] = [];
-  for (const c of aboutCandidates(await archive.aboutCaptures(domain))) {
+  for (const c of aboutCandidates(await orNothing(run, () => archive.aboutCaptures(domain)))) {
     const { raw, url } = snapshotUrls(c);
-    const lines = await readLines(archive, raw);
+    const lines = await readLines(archive, raw, run);
     if (!lines) continue;
     const captured = dateOf(c.timestamp);
     const quote = aboutQuote(lines);
     if (quote) items.push({ kind: "about", quote, url, captured, year: null, lang: langOf(quote) });
     items.push(...claimItems(lines, c.year, url, captured));
   }
+  const caps = await orNothing(run, () => archive.captures(domain));
   const homes = pickSnapshots(
-    (await archive.captures(domain)).filter((c: Capture) => c.year < SCOPE_END_YEAR),
+    caps.filter((c: Capture) => c.year < SCOPE_END_YEAR),
     5
   );
   for (const s of homes) {
-    const lines = await readLines(archive, s.raw);
+    const lines = await readLines(archive, s.raw, run);
     if (lines) items.push(...claimItems(lines, Number(s.timestamp.slice(0, 4)), s.url, s.captured_at));
   }
-  return firstOfEach(items);
+  return { items: firstOfEach(items), incomplete: run.incomplete };
 }
 
 function firstOfEach(items: Item[]): Item[] {

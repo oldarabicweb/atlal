@@ -16,7 +16,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = join(ROOT, "out");
 const STATE = join(OUT, "state.json");
 const CANDIDATES = join(OUT, "candidates.tsv");
-const DOSSIER = join(OUT, "dossier.json");
+const dossierFile = (api: string) => join(OUT, `dossier-${new URL(api).host.replace(/[^a-z0-9.-]/gi, "_")}.json`);
 const WIKI_UA = "atlal-dossier/0.1 (historical archive research; https://github.com/oldarabicweb/atlal)";
 const WIKI_PACE: Pace = { pageGapMs: 1_500, assetGapMs: 1_500, baseMs: 15_000, maxMs: 120_000, patienceMs: 10 * 60_000 };
 
@@ -301,6 +301,7 @@ async function dossier(opts: { api: string; token: string; pace: Pace; only?: st
   if (res.status !== 200) throw new Error(`Could not list entries (status ${res.status}).`);
   let targets = res.body as unknown as Target[];
   if (opts.only) targets = targets.filter((t) => t.slug === opts.only || t.domains.includes(domainOf(opts.only!)));
+  const DOSSIER = dossierFile(opts.api);
   const done: Record<string, { at: string; found: number; added: number }> = existsSync(DOSSIER) ? JSON.parse(await readFile(DOSSIER, "utf8")) : {};
   const todo = targets.filter((t) => opts.redo || opts.only || !done[t.slug]);
   if (todo.length === 0) return console.log("Nothing to collect.");
@@ -310,7 +311,12 @@ async function dossier(opts: { api: string; token: string; pace: Pace; only?: st
     const tag = `[${i + 1}/${todo.length}] ${t.slug}`;
     try {
       const items: Item[] = [];
-      for (const d of t.domains.slice(0, 2)) items.push(...(await collectArchive(d, archive)));
+      let incomplete = false;
+      for (const d of t.domains.slice(0, 2)) {
+        const got = await collectArchive(d, archive);
+        items.push(...got.items);
+        incomplete ||= got.incomplete;
+      }
       if (t.wikidata_id) items.push(...(await collectWikipedia(t.wikidata_id, wiki)));
       let added = 0;
       let refused = 0;
@@ -326,12 +332,13 @@ async function dossier(opts: { api: string; token: string; pace: Pace; only?: st
         refused += batch.length - Number(sent.body.received ?? 0);
       }
       if (refused) console.warn(`  the site dropped ${refused} malformed items`);
-      done[t.slug] = { at: new Date().toISOString(), found: items.length, added };
+      if (incomplete) delete done[t.slug];
+      else done[t.slug] = { at: new Date().toISOString(), found: items.length, added };
       const years = items.filter((x) => x.year).map((x) => x.year as number);
       const earliest = years.length ? Math.min(...years) : null;
       const hint = earliest ? `, earliest year mentioned ${earliest}${t.start_year ? ` (ours ${t.start_year})` : ""}` : "";
       const kinds = ["about", "founding", "copyright", "wikipedia", "reference"].map((k) => `${items.filter((x) => x.kind === k).length} ${k}`).join(", ");
-      console.log(`${tag}: ${items.length} found (${kinds}), ${added} new${hint}`);
+      console.log(`${tag}: ${items.length} found (${kinds}), ${added} new${hint}${incomplete ? ". The archive failed on some pages, so this entry will be tried again on the next run" : ""}`);
     } catch (err) {
       if (err instanceof RateLimited) {
         console.error(`\n${tag}: stopped. ${err.message}. Run dossier again later.`);
