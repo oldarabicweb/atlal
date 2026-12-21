@@ -35,7 +35,13 @@ function claimItems(lines: string[], year: number, url: string, captured: string
 export async function collectArchive(domain: string, archive: Fetcher): Promise<{ items: Item[]; incomplete: boolean }> {
   const run: Pages = { incomplete: false };
   const items: Item[] = [];
-  for (const c of aboutCandidates(await orNothing(run, () => archive.aboutCaptures(domain)))) {
+  const about = await orNothing(run, () =>
+    archive.aboutCaptures(domain).catch((err) => {
+      if (err instanceof RateLimited) throw err;
+      return archive.aboutGuesses(domain);
+    })
+  );
+  for (const c of aboutCandidates(about)) {
     const { raw, url } = snapshotUrls(c);
     const lines = await readLines(archive, raw, run);
     if (!lines) continue;

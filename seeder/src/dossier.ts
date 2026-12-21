@@ -30,8 +30,10 @@ export function pageText(html: string): string[] {
 }
 
 const COPYRIGHT = /©|\(c\)|copyright|(?:جميع\s+)?(?:ال)?حقوق(?:\s+(?:النشر|الطبع|الموقع))?\s+محفوظة/i;
+const looseAlef = (w: string) => w.replace(/[اأإآ]/g, "[اأإآ]");
+const FOUNDING_AR = ["تأسس", "تأسست", "تأسيس", "أسس", "أسست", "انطلق", "انطلقت", "انطلاق", "انطلاقة", "افتتح", "افتتاح"].map(looseAlef);
 const FOUNDING = new RegExp(
-  "(تأسس|تأسست|تأسيس|أسس|أسست|انطلق|انطلقت|انطلاق|انطلاقة|افتتح|افتتاح|بدأ|بدأت|منذ|founded|established|launched|started|since|began|est\\.)[^\\n]{0,40}?\\b((?:19|20)\\d\\d)\\b",
+  `(${[...FOUNDING_AR, "بدأ", "بدأت", "منذ", "founded", "established", "launched", "started", "since", "began", "est\\."].join("|")})[^\\n]{0,40}?\\b((?:19|20)\\d\\d)\\b`,
   "i"
 );
 

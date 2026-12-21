@@ -108,6 +108,8 @@ export function httpGet(url: string, ua: string, timeoutMs = 60_000, redirects =
   });
 }
 
+const ABOUT_PREFIXES = ["about", "who", "nabza", "nabtha", "من-نحن", "من_نحن", "نبذة", "عن-الموقع", "عن-المنتدى"];
+
 export class RateLimited extends Error {
   url: string;
   constructor(url: string) {
@@ -192,6 +194,20 @@ export class Fetcher {
     const text = r.body.toString("utf8").trim();
     if (!text) return [];
     return parseCdx(JSON.parse(text));
+  }
+
+  async aboutGuesses(domain: string): Promise<Capture[]> {
+    const found = new Map<string, Capture>();
+    for (const path of ABOUT_PREFIXES) {
+      const q = new URLSearchParams({ url: `${domain}/${path}*`, output: "json", fl: "timestamp,original", collapse: "urlkey", to: "2011", limit: "50" });
+      q.append("filter", "statuscode:200");
+      q.append("filter", "mimetype:text/html");
+      const r = await this.get(`https://web.archive.org/cdx/search/cdx?${q}`);
+      if (r.status !== 200) throw new Error(`about address lookup failed with ${r.status}`);
+      const text = r.body.toString("utf8").trim();
+      for (const c of text ? parseCdx(JSON.parse(text)) : []) if (!found.has(c.original)) found.set(c.original, c);
+    }
+    return [...found.values()];
   }
 
   async aboutCaptures(domain: string): Promise<Capture[]> {

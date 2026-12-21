@@ -120,3 +120,18 @@ describe("draftYears", () => {
     expect(draftYears(caps)).toEqual({ start_year: 2001, end_year: null, status: "unknown" });
   });
 });
+
+describe("findClaims with loose alef spelling", () => {
+  it("reads a founding claim written with a hamza where none belongs", () => {
+    const line = 'ويعد منتدى عالم حواء شبكة إجتماعية نسائية، أنطلق عام 1998 تحت مسمى "لها فقط" ثم أعيد أطلاقه عام 2000';
+    const c = findClaims([line], 2009).filter((x) => x.kind === "founding");
+    expect(c.map((x) => x.year)).toEqual([1998]);
+    expect(c[0].quote).toContain("أنطلق عام 1998");
+  });
+  it("reads تاسس written without its hamza", () => {
+    expect(findClaims(["تاسس الموقع في عام 2003"], 2008).map((x) => x.year)).toEqual([2003]);
+  });
+  it("still ignores بدا meaning seemed", () => {
+    expect(findClaims(["بدا الموقع أسرع في 2005"], 2008).filter((x) => x.kind === "founding")).toEqual([]);
+  });
+});
