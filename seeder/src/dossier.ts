@@ -100,7 +100,7 @@ export function aboutCandidates(caps: Capture[], max = 3): Capture[] {
     if (c.year > LAST_YEAR) continue;
     const part = lastPart(c.original);
     if (NOT_PAGE.test(part) || SEARCH.test(safeDecode(c.original.replace(/^https?:\/\/[^/]+/i, "")))) continue;
-    const bucket = STRONG.test(part) ? strong : WEAK.test(part) ? weak : null;
+    const bucket = STRONG.test(part) ? strong : WEAK.test(part.split("?", 1)[0]) ? weak : null;
     if (!bucket) continue;
     const key = c.original.toLowerCase().replace(/^https?:\/\/(www\.)?/, "").replace(/:80(?=\/|$)/, "").replace(/\/$/, "");
     const prev = bucket.get(key);

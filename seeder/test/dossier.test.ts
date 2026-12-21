@@ -135,3 +135,21 @@ describe("findClaims with loose alef spelling", () => {
     expect(findClaims(["بدا الموقع أسرع في 2005"], 2008).filter((x) => x.kind === "founding")).toEqual([]);
   });
 });
+
+describe("aboutCandidates weak words", () => {
+  const cap = (original: string) => ({ timestamp: "20070101000000", original, year: 2007 });
+  it("ignores a weak word that only appears in the query string", () => {
+    expect(
+      aboutCandidates([
+        cap("http://www.arabteam2000-forum.com:80/index.php?act=thanks&type=history&mid=129536"),
+        cap("http://www.ayna.com:80/cgi-bin/addurl.cgi?encode=cp&category=/arts/humanities/history"),
+      ])
+    ).toEqual([]);
+  });
+  it("still takes a weak word in the page path", () => {
+    expect(aboutCandidates([cap("http://a.com/history.htm")]).map((c) => c.original)).toEqual(["http://a.com/history.htm"]);
+  });
+  it("still takes a strong word in the query string", () => {
+    expect(aboutCandidates([cap("http://a.com/index.php?page=about")]).map((c) => c.original)).toEqual(["http://a.com/index.php?page=about"]);
+  });
+});
