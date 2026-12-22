@@ -1,0 +1,79 @@
+---
+import { SCOPE_END_YEAR } from "@atlal/shared";
+import { useI18n } from "../i18n";
+import { playbackUrl, safeLink } from "../lib/format";
+
+type Props = { name: string; archive: { url: string; captured_at: string }[] };
+const { name, archive } = Astro.props;
+const { t, num } = useI18n(Astro.locals);
+
+const byYear = new Map<number, { year: number; src: string; href: string }>();
+for (const a of archive) {
+  const year = Number(a.captured_at.slice(0, 4));
+  const src = playbackUrl(a.url);
+  if (!src || !safeLink(a.url) || !(year < SCOPE_END_YEAR) || byYear.has(year)) continue;
+  byYear.set(year, { year, src, href: a.url });
+}
+const captures = [...byYear.values()].sort((a, b) => a.year - b.year);
+const start = captures[Math.floor((captures.length - 1) / 2)];
+---
+{captures.length > 0 && (
+  <span class="wb">
+    <button type="button" class="btn wb-launch" data-wb-open>{t("entry.browse")}</button>
+    <dialog class="wb-dialog" aria-labelledby="wb-title">
+      <div class="wb-bar">
+        <b id="wb-title" dir="auto">{t("entry.browse.title", { name })}</b>
+        <span class="wb-years" role="group" aria-label={t("entry.browse.year")}>
+          {captures.map((c) => (
+            <button type="button" data-src={c.src} data-href={c.href} aria-pressed={c === start ? "true" : "false"}>{num(c.year)}</button>
+          ))}
+        </span>
+        <a class="wb-out" href={start.href} rel="nofollow noopener" target="_blank">{t("entry.browse.open")}</a>
+        <button type="button" class="wb-close" data-wb-close aria-label={t("entry.browse.close")}>×</button>
+      </div>
+      <div class="wb-stage">
+        <p class="wb-loading">{t("entry.browse.loading")}</p>
+        <iframe
+          title={t("entry.browse.title", { name })}
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
+          referrerpolicy="no-referrer"
+        ></iframe>
+      </div>
+      <p class="wb-note">{t("entry.browse.note")}</p>
+    </dialog>
+  </span>
+)}
+
+<script>
+  for (const root of document.querySelectorAll<HTMLElement>(".wb")) {
+    const dialog = root.querySelector<HTMLDialogElement>("dialog")!;
+    const frame = dialog.querySelector<HTMLIFrameElement>("iframe")!;
+    const out = dialog.querySelector<HTMLAnchorElement>(".wb-out")!;
+    const years = [...dialog.querySelectorAll<HTMLButtonElement>(".wb-years button")];
+
+    const show = (btn: HTMLButtonElement) => {
+      for (const b of years) b.setAttribute("aria-pressed", String(b === btn));
+      out.href = btn.dataset.href!;
+      dialog.classList.add("loading");
+      frame.src = btn.dataset.src!;
+    };
+
+    frame.addEventListener("load", () => {
+      if (frame.getAttribute("src")) dialog.classList.remove("loading");
+    });
+
+    root.querySelector("[data-wb-open]")!.addEventListener("click", () => {
+      dialog.showModal();
+      if (!frame.getAttribute("src")) show(years.find((b) => b.getAttribute("aria-pressed") === "true") ?? years[0]);
+    });
+
+    dialog.querySelector("[data-wb-close]")!.addEventListener("click", () => dialog.close());
+    dialog.addEventListener("click", (ev) => {
+      if (ev.target === dialog) dialog.close();
+    });
+    dialog.addEventListener("close", () => document.body.classList.remove("wb-open"));
+    dialog.addEventListener("toggle", () => document.body.classList.toggle("wb-open", dialog.open));
+
+    for (const b of years) b.addEventListener("click", () => show(b));
+  }
+</script>

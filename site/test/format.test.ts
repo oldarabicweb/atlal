@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { years, relTime, statusLabel, relationLabel, langName, pick, pickList, initialOf } from "../src/lib/format";
+import { years, relTime, statusLabel, relationLabel, langName, pick, pickList, initialOf, playbackUrl } from "../src/lib/format";
 
 const span = (over: Partial<Parameters<typeof years>[0]> = {}) => ({ start_year: 2004, start_approx: 0, end_year: null, end_approx: 0, still_active: 0, ...over });
 
@@ -90,5 +90,26 @@ describe("initialOf", () => {
   });
   it("falls back for an empty name", () => {
     expect(initialOf("   ")).toBe("?");
+  });
+});
+
+describe("playbackUrl", () => {
+  it("turns an archive link into the frame address without the archive toolbar", () => {
+    expect(playbackUrl("https://web.archive.org/web/20050102035721/http://kooora.com:80/")).toBe("https://web.archive.org/web/20050102035721if_/http://kooora.com:80/");
+  });
+
+  it("accepts plain http archive links and keeps query strings", () => {
+    expect(playbackUrl("http://web.archive.org/web/20080102063745/http://kooora.com:80/?a=1")).toBe("https://web.archive.org/web/20080102063745if_/http://kooora.com:80/?a=1");
+  });
+
+  it("does not add the frame mark twice", () => {
+    expect(playbackUrl("https://web.archive.org/web/20050102035721if_/http://kooora.com/")).toBe("https://web.archive.org/web/20050102035721if_/http://kooora.com/");
+  });
+
+  it("refuses anything that is not a dated archive capture", () => {
+    expect(playbackUrl("https://web.archive.org/web/*/kooora.com*")).toBe("");
+    expect(playbackUrl("https://example.com/web/20050102035721/http://kooora.com/")).toBe("");
+    expect(playbackUrl("javascript:alert(1)")).toBe("");
+    expect(playbackUrl("")).toBe("");
   });
 });

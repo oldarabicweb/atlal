@@ -1,4 +1,5 @@
 ---
+import Wayback from "../../components/Wayback.astro";
 import { useI18n, type Msg } from "../../i18n";
 import Base from "../../layouts/Base.astro";
 import { getEntry, getEntryText, type EntryFull } from "../../lib/db";
@@ -111,6 +112,7 @@ const allSnaps = domains[0] ? `https://web.archive.org/web/*/${domains[0]}*` : n
             <><dt>{t("entry.archive")}</dt><dd>
               {e.archive.filter((a) => a.label !== "year" && safeLink(a.url)).map((a) => <a href={safeLink(a.url)} rel="nofollow noopener" target="_blank">{archiveLabel(a)}</a>)}
               {allSnaps && <a href={allSnaps} rel="nofollow noopener" target="_blank">{t("entry.archive.all")}</a>}
+              <Wayback name={e.display.name} archive={e.archive} />
             </dd></>
           )}
         </dl>

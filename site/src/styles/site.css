@@ -360,3 +360,25 @@ ul.findings li { margin: 2px 0; }
 .shot-count { color: #8f3d31; font-weight: bold; }
 .shot-actions { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 .shot-now { background: none; border: 0; padding: 0; color: #a0432f; cursor: pointer; font: inherit; text-decoration: underline; }
+.wb-launch { margin-inline-start: 6px; }
+.wb-dialog { width: min(1200px, 94vw); height: 90vh; max-width: none; max-height: none; padding: 0; border: 1px solid var(--line, #8a9bb0); background: var(--panel, #fff); color: inherit; display: none; flex-direction: column; }
+.wb-dialog[open] { display: flex; }
+.wb-dialog::backdrop { background: rgba(10, 16, 24, .72); }
+.wb-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 10px; background: linear-gradient(var(--head-a, #6d84a3), var(--head-b, #4d6585)); color: #fff; font-size: 13px; }
+.wb-bar b { margin-inline-end: auto; }
+.wb-years { display: flex; gap: 3px; flex-wrap: wrap; }
+.wb-years button { font: inherit; font-size: 12px; padding: 2px 7px; border: 1px solid rgba(255, 255, 255, .5); background: transparent; color: #fff; cursor: pointer; border-radius: 2px; }
+.wb-years button[aria-pressed="true"] { background: #fff; color: #2f4a6a; font-weight: bold; }
+.wb-out { color: #fff; font-size: 12px; text-decoration: underline; }
+.wb-close { font-size: 20px; line-height: 1; background: none; border: 0; color: #fff; cursor: pointer; padding: 0 4px; }
+.wb-stage { position: relative; flex: 1; background: #fff; }
+.wb-stage iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+.wb-loading { display: none; position: absolute; top: 0; inset-inline: 0; margin: 0; padding: 3px 10px; color: #5a4a12; font-size: 12px; background: #fff6cc; border-bottom: 1px solid #e6d48a; z-index: 1; pointer-events: none; }
+.wb-dialog.loading .wb-loading { display: block; }
+.wb-note { margin: 0; padding: 4px 10px; font-size: 11px; color: var(--label, #666); border-top: 1px solid var(--line-pale, #ddd); }
+body.wb-open { overflow: hidden; }
+@media (max-width: 700px) {
+  .wb-dialog { width: 100vw; height: 100dvh; max-width: 100vw; max-height: 100dvh; margin: 0; border: 0; }
+  .wb-bar { padding: 6px 8px; }
+  .wb-years { order: 3; width: 100%; overflow-x: auto; flex-wrap: nowrap; }
+}

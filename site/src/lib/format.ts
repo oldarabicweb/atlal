@@ -72,6 +72,11 @@ export function safeLink(url: string | null | undefined): string {
   return /^https?:\/\/[^\s]+$/i.test(u) ? u : "";
 }
 
+export function playbackUrl(url: string | null | undefined): string {
+  const m = (url ?? "").trim().match(/^https?:\/\/web\.archive\.org\/web\/(\d{4,14})(?:[a-z]{2}_)?\/(https?:\/\/\S+)$/i);
+  return m ? `https://web.archive.org/web/${m[1]}if_/${m[2]}` : "";
+}
+
 export function pick(lang: Lang, ar: string, en: string | null | undefined): string {
   return lang === "en" && en && en.trim() ? en : ar;
 }
