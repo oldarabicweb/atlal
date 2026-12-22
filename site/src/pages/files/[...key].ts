@@ -2,13 +2,21 @@ import type { APIRoute } from "astro";
 import { env } from "cloudflare:workers";
 import { getFile } from "../../lib/files";
 import { canReview } from "../../lib/auth";
+import { avatarKeyOwner } from "../../lib/images";
 
 export const GET: APIRoute = async ({ params, request, locals }) => {
   const key = params.key ?? "";
-  if (!key.startsWith("shots/")) return new Response("Not found", { status: 404 });
-  const row = await env.DB.prepare("SELECT state FROM screenshots WHERE r2_key = ?").bind(key).first<{ state: string }>();
-  if (!row) return new Response("Not found", { status: 404 });
-  const isPublic = row.state === "accepted";
+  let isPublic = false;
+  if (key.startsWith("avatars/")) {
+    const owner = avatarKeyOwner(key);
+    const row = owner ? await env.DB.prepare("SELECT 1 AS ok FROM users WHERE id = ? AND avatar_key = ?").bind(owner, key).first<{ ok: number }>() : null;
+    if (!row) return new Response("Not found", { status: 404 });
+    isPublic = true;
+  } else if (key.startsWith("shots/")) {
+    const row = await env.DB.prepare("SELECT state FROM screenshots WHERE r2_key = ?").bind(key).first<{ state: string }>();
+    if (!row) return new Response("Not found", { status: 404 });
+    isPublic = row.state === "accepted";
+  } else return new Response("Not found", { status: 404 });
   if (!isPublic && !canReview(locals.user)) return new Response("Not found", { status: 404 });
 
   const cache = (caches as unknown as { default: Cache }).default;

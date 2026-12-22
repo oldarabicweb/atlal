@@ -4,6 +4,7 @@ import { teamGroups, topContributors, rankFor } from "../lib/portal";
 
 import { cachePage } from "../lib/cache";
 import { useI18n } from "../i18n";
+import { fileUrl } from "../lib/format";
 
 const { t, lang, num } = useI18n(Astro.locals);
 
@@ -19,7 +20,7 @@ const initial = (n: string) => [...n.trim()][0] ?? "?";
       <div class="team-grid">
         {cards.map((m) => (
           <div class="member">
-            {m.github ? <img src={`https://github.com/${encodeURIComponent(m.github)}.png?size=80`} alt="" loading="lazy" /> : <span class="av">{initial(m.name)}</span>}
+            {m.avatar ? <img src={fileUrl(m.avatar)} alt="" loading="lazy" /> : m.github ? <img src={`https://github.com/${encodeURIComponent(m.github)}.png?size=80`} alt="" loading="lazy" /> : <span class="av">{initial(m.name)}</span>}
             <div>
               <b dir="auto">{m.link ? <a href={m.link} rel="noopener" target="_blank">{m.name}</a> : m.name}</b>
               {m.role && <small dir="auto">{m.role}</small>}

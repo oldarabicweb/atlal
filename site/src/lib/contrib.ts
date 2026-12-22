@@ -246,6 +246,7 @@ export async function mySubmissions(userId: number) {
 export type Member = {
   id: number;
   name: string;
+  avatar_key: string;
   github_login: string | null;
   has_google: number;
   role: string;
@@ -262,7 +263,7 @@ export async function listMembers(q = "") {
   return (
     await db()
       .prepare(
-        `SELECT u.id, u.name, u.github_login, u.google_sub IS NOT NULL AS has_google, u.role, u.blocked, u.blocked_note, u.created_at,
+        `SELECT u.id, u.name, u.github_login, u.google_sub IS NOT NULL AS has_google, u.role, u.blocked, u.blocked_note, u.created_at, u.avatar_key,
            COALESCE(SUM(s.state = 'accepted'), 0) AS accepted,
            COALESCE(SUM(s.state = 'pending'), 0) AS pending,
            COALESCE(SUM(s.state = 'rejected'), 0) AS rejected
@@ -293,7 +294,14 @@ export async function setBlocked(userId: number, blocked: boolean, note: string,
   }
 }
 
+export async function setAvatar(userId: number, key: string) {
+  const old = await db().prepare("SELECT avatar_key FROM users WHERE id = ?").bind(userId).first<{ avatar_key: string }>();
+  await db().prepare("UPDATE users SET avatar_key = ? WHERE id = ?").bind(key, userId).run();
+  if (old?.avatar_key && old.avatar_key !== key) await deleteFile(old.avatar_key);
+}
+
 export async function deleteAccount(userId: number) {
+  await setAvatar(userId, "");
   const pending = (await db().prepare("SELECT id FROM submissions WHERE user_id = ? AND state = 'pending'").bind(userId).all<{ id: number }>()).results;
   for (const { id } of pending) await rejectAny(id, userId, STORED.deletedNote);
   await db().batch([

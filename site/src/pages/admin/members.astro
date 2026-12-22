@@ -3,7 +3,7 @@ import Base from "../../layouts/Base.astro";
 import { isAdmin } from "../../lib/auth";
 import { listMembers, setRole, setBlocked, setDisplayName } from "../../lib/contrib";
 import { t } from "../../i18n";
-import { num, relTime } from "../../lib/format";
+import { num, relTime, fileUrl } from "../../lib/format";
 import { invalidate } from "../../lib/cache";
 
 const me = Astro.locals.user!;
@@ -55,16 +55,17 @@ const ROLE: Record<string, string> = { contributor: "عضو", reviewer: "مشر�
       <button class="btn" type="submit">ابحث</button>
     </form>
     {members.length === 0 ? <div class="empty">لا أحد.</div> : (
-      <table class="grid stack">
+      <table class="grid stack fixed members">
+        <colgroup><col /><col class="c-role" /><col class="c-num" /><col class="c-num" /><col class="c-num" /><col class="c-when" /><col class="c-act" /></colgroup>
         <thead><tr><th>العضو</th><th>الصلاحية</th><th style="text-align:center">مقبولة</th><th style="text-align:center">معلقة</th><th style="text-align:center">مرفوضة</th><th>انضم</th><th></th></tr></thead>
         <tbody>
           {members.map((m) => (
             <tr>
               <td>
-                <span class="t-title">{m.name}</span>
+                <span class="member-name">{m.avatar_key && <img class="av" src={fileUrl(m.avatar_key)} alt="" width="22" height="22" />}<span class="t-title" dir="auto">{m.name}</span></span>
                 <details>
                   <summary class="t-desc" style="cursor:pointer">تعديل الاسم</summary>
-                  <form method="post" style="display:flex;gap:4px;margin-top:4px">
+                  <form method="post" class="inline-form" style="margin-top:4px">
                     <input type="hidden" name="uid" value={m.id} /><input type="hidden" name="action" value="rename" />
                     <input type="text" name="name" value={m.name} required minlength="2" maxlength="60" />
                     <button class="btn" type="submit">حفظ</button>
@@ -76,7 +77,7 @@ const ROLE: Record<string, string> = { contributor: "عضو", reviewer: "مشر�
               </td>
               <td>
                 {m.id === me.id ? <span>{ROLE[m.role]} (أنت)</span> : (
-                  <form method="post" style="display:flex;gap:4px">
+                  <form method="post" class="inline-form">
                     <input type="hidden" name="uid" value={m.id} /><input type="hidden" name="action" value="role" />
                     <select name="role">{Object.entries(ROLE).map(([k, v]) => <option value={k} selected={m.role === k}>{v}</option>)}</select>
                     <button class="btn" type="submit">حفظ</button>
@@ -87,7 +88,7 @@ const ROLE: Record<string, string> = { contributor: "عضو", reviewer: "مشر�
               <td class="num">{num(m.pending)}</td>
               <td class="num">{num(m.rejected)}</td>
               <td class="side">{relTime(m.created_at)}</td>
-              <td style="min-width:200px">
+              <td>
                 {m.id === me.id ? null : m.blocked ? (
                   <form method="post"><input type="hidden" name="uid" value={m.id} /><input type="hidden" name="action" value="unblock" /><button class="btn" type="submit">إلغاء الإيقاف</button></form>
                 ) : (

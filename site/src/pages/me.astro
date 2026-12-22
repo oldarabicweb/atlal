@@ -3,10 +3,12 @@ import { useI18n, type Msg } from "../i18n";
 import Base from "../layouts/Base.astro";
 import { mySubmissions } from "../lib/contrib";
 import { rankFor } from "../lib/portal";
-import { relTime } from "../lib/format";
+import { relTime, fileUrl } from "../lib/format";
 import { env } from "cloudflare:workers";
 import { configured, endSession } from "../lib/auth";
-import { deleteAccount, setDisplayName } from "../lib/contrib";
+import { deleteAccount, setDisplayName, setAvatar } from "../lib/contrib";
+import { storeAvatar } from "../lib/files";
+import WebpUpload from "../components/WebpUpload.astro";
 import { invalidate } from "../lib/cache";
 
 const { t, tm, lang, link, num } = useI18n(Astro.locals);
@@ -15,6 +17,7 @@ const user = Astro.locals.user;
 if (!user) return Astro.redirect(`${link("/login")}?next=${encodeURIComponent(link("/me"))}`);
 let deleteError = "";
 let nameError: Msg | null = null;
+let avatarError = "";
 if (Astro.request.method === "POST") {
   const f = await Astro.request.formData();
   if (f.get("action") === "rename") {
@@ -23,6 +26,23 @@ if (Astro.request.method === "POST") {
       await invalidate(Astro as never, []);
       return Astro.redirect(link("/me?renamed=1"));
     }
+  }
+  if (f.get("action") === "avatar") {
+    const file = f.get("file");
+    if (file instanceof File && file.size > 0) {
+      const stored = await storeAvatar(user.id, await file.arrayBuffer());
+      if ("error" in stored) avatarError = t(stored.error === "size" ? "me.avatar.too_big" : "me.avatar.bad_type");
+      else {
+        await setAvatar(user.id, stored.key);
+        await invalidate(Astro as never, []);
+        return Astro.redirect(link("/me?avatar=1"));
+      }
+    }
+  }
+  if (f.get("action") === "avatar_remove") {
+    await setAvatar(user.id, "");
+    await invalidate(Astro as never, []);
+    return Astro.redirect(link("/me?avatar=0"));
   }
   if (f.get("action") === "delete_account") {
     if (user.role === "admin") deleteError = t("me.admin_no_delete");
@@ -47,6 +67,8 @@ const ROLE: Record<string, string> = { admin: t("me.role.admin"), reviewer: t("m
 ---
 <Base title={t("me.title")} crumbs={[{ label: t("me.title") }]} noindex>
   {Astro.url.searchParams.get("renamed") && <div class="notice ok">{t("me.renamed")}</div>}
+  {Astro.url.searchParams.get("avatar") === "1" && <div class="notice ok">{t("me.avatar.saved")}</div>}
+  {Astro.url.searchParams.get("avatar") === "0" && <div class="notice ok">{t("me.avatar.removed")}</div>}
   {linked && <div class="notice ok">{t("me.linked", { provider: linked === "google" ? "Google" : "GitHub" })}</div>}
   {sent && <div class="notice ok">{t("me.sent")}</div>}
   {user.blocked ? <div class="notice bad">{t("contrib.blocked")}</div> : null}
@@ -84,6 +106,29 @@ const ROLE: Record<string, string> = { admin: t("me.role.admin"), reviewer: t("m
         </div>
       </section>
       <section class="box">
+        <div class="box-head soft"><span>{t("me.avatar.title")}</span></div>
+        <div class="box-body edit" style="font-size:12px">
+          {avatarError && <div class="notice bad">{avatarError}</div>}
+          <div class="avatar-row">
+            {user.avatar ? <img class="avatar-big" src={fileUrl(user.avatar)} alt="" /> : <span class="avatar-big empty" aria-hidden="true"></span>}
+            <p>{t("me.avatar.help")}</p>
+          </div>
+          <div class="btn-row avatar-actions">
+            <form method="post" enctype="multipart/form-data" data-webp data-webp-square="256" data-autosubmit>
+              <input type="hidden" name="action" value="avatar" />
+              <input id="avatar-file" class="file-hidden" type="file" name="file" accept="image/png,image/jpeg,image/webp" required />
+              <label class="btn" for="avatar-file">{t(user.avatar ? "me.avatar.change" : "me.avatar.save")}</label>
+            </form>
+            {user.avatar && (
+              <form method="post">
+                <input type="hidden" name="action" value="avatar_remove" />
+                <button class="btn" type="submit">{t("me.avatar.remove")}</button>
+              </form>
+            )}
+          </div>
+        </div>
+      </section>
+      <section class="box">
         <div class="box-head soft"><span>{t("me.name.title")}</span></div>
         <form class="box-body edit" method="post" style="font-size:12px">
           {nameError && <div class="notice bad">{tm(nameError)}</div>}
@@ -117,4 +162,5 @@ const ROLE: Record<string, string> = { admin: t("me.role.admin"), reviewer: t("m
       </section>
     </aside>
   </div>
+  <WebpUpload />
 </Base>

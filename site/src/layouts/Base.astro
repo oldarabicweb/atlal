@@ -4,7 +4,7 @@ import { canReview } from "../lib/auth";
 import { getChrome } from "../lib/portal";
 import { useI18n } from "../i18n";
 import { alternates } from "../lib/lang";
-import { initialOf } from "../lib/format";
+import { fileUrl } from "../lib/format";
 import Icon from "../components/Icon.astro";
 import Logo from "../components/Logo.astro";
 import ThemeScript from "../components/ThemeScript.astro";
@@ -30,7 +30,6 @@ const other = lang === "ar" ? "en" : "ar";
 const abs = (p: string) => new URL(p, Astro.site ?? Astro.url).href;
 const onLogin = /^\/login(\?|$)/.test(here);
 const reviewer = canReview(user);
-const initial = user ? initialOf(user.name) : "";
 const { settings, banner } = await getChrome();
 const fullTitle = title ? `${title} | ${t("site.name")}` : `${t("site.name")}: ${t("site.tagline")}`;
 const q = Astro.url.searchParams.get("q") ?? "";
@@ -88,7 +87,7 @@ const nav = [
         <div class="userbar">
           {user ? (
             <span class="ub-group ub-account">
-              <span class="ub-who"><span class="av" aria-hidden="true">{initial}</span><span class="hello">{t("user.greeting")}</span> <b dir="auto">{user.name}</b></span>
+              <span class="ub-who">{user.avatar && <img class="av" src={fileUrl(user.avatar)} alt="" width="20" height="20" />}<span class="hello">{t("user.greeting")}</span> <b dir="auto">{user.name}</b></span>
               <span class="sep" aria-hidden="true"></span>
               <a href={link("/me")}>{t("nav.mine")}</a>
               {reviewer && <><span class="sep" aria-hidden="true"></span><a href="/admin">{t("nav.dashboard")}</a></>}

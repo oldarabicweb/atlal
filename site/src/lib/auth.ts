@@ -3,7 +3,7 @@ import { safeLocal, safeNext } from "./lang";
 export { safeLocal, safeNext };
 import type { AstroCookies } from "astro";
 
-export type SessionUser = { id: number; name: string; login: string | null; role: "contributor" | "reviewer" | "admin"; blocked: number };
+export type SessionUser = { id: number; name: string; login: string | null; role: "contributor" | "reviewer" | "admin"; blocked: number; avatar: string };
 
 const COOKIE = "atlal_session";
 const GATE = "atlal_gate";
@@ -60,7 +60,7 @@ export async function readSession(cookies: AstroCookies): Promise<SessionUser | 
   try {
     const data = JSON.parse(raw) as { uid: number; exp: number };
     if (data.exp < Date.now()) return null;
-    const u = await env.DB.prepare("SELECT id, name, github_login AS login, role, blocked FROM users WHERE id = ?").bind(data.uid).first<SessionUser>();
+    const u = await env.DB.prepare("SELECT id, name, github_login AS login, role, blocked, avatar_key AS avatar FROM users WHERE id = ?").bind(data.uid).first<SessionUser>();
     return u ?? null;
   } catch {
     return null;

@@ -162,8 +162,8 @@ export async function deleteTeamMember(id: number) {
 export async function roleMembers() {
   return (
     await db()
-      .prepare("SELECT id, name, github_login, role FROM users WHERE role IN ('admin','reviewer') ORDER BY role = 'admin' DESC, created_at")
-      .all<{ id: number; name: string; github_login: string | null; role: string }>()
+      .prepare("SELECT id, name, github_login, role, avatar_key FROM users WHERE role IN ('admin','reviewer') ORDER BY role = 'admin' DESC, created_at")
+      .all<{ id: number; name: string; github_login: string | null; role: string; avatar_key: string }>()
   ).results;
 }
 
@@ -185,21 +185,26 @@ export function rankFor(n: number, lang: Lang = "ar"): string {
   return t(n >= 200 ? "rank.top" : n >= 50 ? "rank.active" : n >= 5 ? "rank.member" : "rank.new", {}, lang);
 }
 
-export type TeamCard = { name: string; role: string; level: string; link: string; github: string; note: string };
+export type TeamCard = { name: string; role: string; level: string; link: string; github: string; note: string; avatar: string };
 
 export async function teamGroups(lang: Lang = "ar"): Promise<[string, string, TeamCard[]][]> {
-  const [team, roles] = await Promise.all([listTeam(), roleMembers()]);
+  const [team, roles, pictures] = await Promise.all([
+    listTeam(),
+    roleMembers(),
+    db().prepare("SELECT lower(github_login) AS login, avatar_key FROM users WHERE github_login IS NOT NULL AND avatar_key <> ''").all<{ login: string; avatar_key: string }>(),
+  ]);
+  const byLogin = new Map(pictures.results.map((p) => [p.login, p.avatar_key]));
   const groups = new Map<string, TeamCard[]>(LEVEL_KEYS.map((k) => [k, []]));
   const listed = new Set<string>();
   for (const m of team) {
-    groups.get(m.level)!.push({ name: m.name, role: m.role_title, level: m.level, link: m.link, github: m.github, note: m.note });
+    groups.get(m.level)!.push({ name: m.name, role: m.role_title, level: m.level, link: m.link, github: m.github, note: m.note, avatar: m.github ? byLogin.get(m.github.toLowerCase()) ?? "" : "" });
     if (m.github) listed.add(`gh:${m.github.toLowerCase()}`);
     listed.add(`name:${m.name.trim()}`);
   }
   for (const r of roles) {
     if (listed.has(`name:${r.name.trim()}`) || (r.github_login && listed.has(`gh:${r.github_login.toLowerCase()}`))) continue;
     const level = r.role === "admin" ? "admin" : "reviewer";
-    groups.get(level)!.push({ name: r.name, role: t(r.role === "admin" ? "team.role.admin" : "team.role.reviewer", {}, lang), level, link: "", github: r.github_login ?? "", note: "" });
+    groups.get(level)!.push({ name: r.name, role: t(r.role === "admin" ? "team.role.admin" : "team.role.reviewer", {}, lang), level, link: "", github: r.github_login ?? "", note: "", avatar: r.avatar_key });
   }
   return LEVEL_KEYS.map((k) => [k, levelLabel(k, lang), groups.get(k)!] as [string, string, TeamCard[]]).filter(([, , cards]) => cards.length > 0);
 }
