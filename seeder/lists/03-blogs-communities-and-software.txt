@@ -1,0 +1,23 @@
+# Third seed list: early blogs and blog hosts, religious and music communities, and Arabization and translation software.
+# domain | subsection | type | fields | countries | الاسم العربي | Latin name
+katib.org | blogs | service | general | | كاتب | Katib
+maktoobblog.com | blogs | service | general | | مدونات مكتوب | Maktoob Blog
+misrdigital.blogspirit.com | blogs | blog | news | eg | مصر ديجيتال | Misr Digital
+7iber.com | magazines | magazine | news | jo | حبر | 7iber
+nashiri.net | magazines | magazine | literature | | ناشري | Nashiri
+khayma.com | services | service | general | | خيمة | Khayma
+bab.com | portals | portal | general | ae | باب | Bab
+alsaha.com | forums | forum | news,general | | الساحة العربية | Al Saha
+arabsgate.com | forums | forum | general | | بوابة العرب | Arabs Gate
+tafsir.net | forums | forum | religion,education | sa | ملتقى أهل التفسير | Tafsir Forum
+ahlalhdeeth.com | forums | forum | religion | | ملتقى أهل الحديث | Ahl al-Hadeeth Forum
+saaid.net | portals | portal | religion | sa | صيد الفوائد | Saaid al-Fawaid
+islamway.com | portals | portal | religion | | طريق الإسلام | Islam Way
+6rb.com | portals | portal | music | | طرب | 6rb
+mazika.com | portals | portal | music | eg | مزيكا | Mazika
+spacetoon.com | portals | portal | anime | ae | سبيستون | Spacetoon
+atasoft.com | translation | translation-program | arabization | | أتا للبرمجيات | ATA Software
+diwan.com | fonts | font | arabization,design | | ديوان للبرمجيات | Diwan Software
+arabiclinux.com | linux-distros | linux-distro | foss,arabization | | لينكس العربي | Arabic Linux
+arabbix.org | linux-distros | linux-distro | foss,arabization | | عرببكس | Arabbix
+ahewar.org | magazines | magazine | news,literature | | الحوار المتمدن | Ahewar
