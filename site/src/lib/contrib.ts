@@ -311,6 +311,8 @@ export async function deleteAccount(userId: number) {
     db().prepare("UPDATE submissions SET user_id = NULL WHERE user_id = ?").bind(userId),
     db().prepare("UPDATE submissions SET reviewer_id = NULL WHERE reviewer_id = ?").bind(userId),
     db().prepare("UPDATE posts SET author_id = NULL WHERE author_id = ?").bind(userId),
+    db().prepare("DELETE FROM likes WHERE user_id = ?").bind(userId),
+    db().prepare("DELETE FROM favorites WHERE user_id = ?").bind(userId),
     db().prepare("DELETE FROM users WHERE id = ?").bind(userId),
   ]);
 }

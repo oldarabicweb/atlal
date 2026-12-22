@@ -10,6 +10,8 @@ import { deleteAccount, setDisplayName, setAvatar } from "../lib/contrib";
 import { storeAvatar } from "../lib/files";
 import WebpUpload from "../components/WebpUpload.astro";
 import { invalidate } from "../lib/cache";
+import { listFavorites, removeFavorite } from "../lib/reactions-store";
+import { years } from "../lib/format";
 
 const { t, tm, lang, link, num } = useI18n(Astro.locals);
 
@@ -20,6 +22,10 @@ let nameError: Msg | null = null;
 let avatarError = "";
 if (Astro.request.method === "POST") {
   const f = await Astro.request.formData();
+  if (f.get("action") === "unfav") {
+    await removeFavorite(user.id, String(f.get("slug") ?? ""));
+    return Astro.redirect(link("/me#favorites"));
+  }
   if (f.get("action") === "rename") {
     nameError = await setDisplayName(user.id, String(f.get("name") ?? ""));
     if (!nameError) {
@@ -55,6 +61,8 @@ if (Astro.request.method === "POST") {
   }
 }
 const items = await mySubmissions(user.id);
+const favorites = await listFavorites(user.id);
+const favName = (x: (typeof favorites)[number]) => (lang === "ar" ? x.name_ar : x.name_en || x.name_latin || x.name_ar);
 const ids = await env.DB.prepare("SELECT github_login, google_sub FROM users WHERE id = ?").bind(user.id).first<{ github_login: string | null; google_sub: string | null }>();
 const linked = Astro.url.searchParams.get("linked");
 const canGithub = configured(env.GITHUB_CLIENT_ID);
@@ -73,6 +81,7 @@ const ROLE: Record<string, string> = { admin: t("me.role.admin"), reviewer: t("m
   {sent && <div class="notice ok">{t("me.sent")}</div>}
   {user.blocked ? <div class="notice bad">{t("contrib.blocked")}</div> : null}
   <div class="layout">
+    <div>
     <section class="box">
       <div class="box-head"><span>{t("me.title")}</span><small>{num(items.length)}</small></div>
       {items.length === 0 ? (
@@ -96,6 +105,32 @@ const ROLE: Record<string, string> = { admin: t("me.role.admin"), reviewer: t("m
         </table>
       )}
     </section>
+    <section class="box" id="favorites">
+      <div class="box-head"><span>{t("me.favorites.title")}</span><small>{num(favorites.length)}</small></div>
+      {favorites.length === 0 ? (
+        <div class="empty">{t("me.favorites.empty")}</div>
+      ) : (
+        <table class="grid stack">
+          <thead><tr><th>{t("entries.col.entry")}</th><th>{t("entries.col.years")}</th><th><span class="visually-hidden">{t("me.favorites.remove")}</span></th></tr></thead>
+          <tbody>
+            {favorites.map((x) => (
+              <tr>
+                <td><a class="t-title" href={link(`/e/${x.slug}`)}>{favName(x)}</a></td>
+                <td class="side">{years(x, lang)}</td>
+                <td class="side">
+                  <form method="post">
+                    <input type="hidden" name="action" value="unfav" />
+                    <input type="hidden" name="slug" value={x.slug} />
+                    <button class="btn" type="submit">{t("me.favorites.remove")}</button>
+                  </form>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+    </div>
     <aside>
       <section class="box">
         <div class="box-head soft"><span>{user.name}</span></div>

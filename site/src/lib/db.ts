@@ -40,6 +40,7 @@ export type EntryRow = {
   state: string;
   origin: string;
   rev: number;
+  views: number;
   created_at: string;
   updated_at: string;
   published_at: string | null;

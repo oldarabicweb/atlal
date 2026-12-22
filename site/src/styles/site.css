@@ -429,3 +429,11 @@ textarea { box-sizing: border-box; padding: 6px 8px; font: inherit; font-size: 1
 .file-pick.has-file .file-name { color: var(--text); }
 .file-pick:focus-within label.btn { outline: 2px solid var(--link); outline-offset: 1px; }
 .file-pick label.btn { display: inline-flex; margin: 0; color: var(--link); font-size: 12px; flex: none; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.post-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; padding: 7px 10px; background: var(--panel-sunk); border-top: 1px solid var(--line-sunk); }
+.post-foot form { margin: 0; }
+.post-foot .react-fav { margin-inline-start: auto; }
+.btn.react { gap: 6px; }
+.btn.react.on { background: var(--panel-alt); border-color: var(--link); }
+.btn.react.on svg path { fill: currentColor; }
+.react-count { font-size: 12px; color: var(--muted); }

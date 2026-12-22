@@ -13,6 +13,10 @@ import { cachePage, entryTag } from "../../lib/cache";
 import { canSubmit } from "../../lib/auth";
 import { addMemory, addPublicScreenshot, suggestEdit, submitTranslation, entrySubmitter } from "../../lib/contrib";
 import WebpUpload from "../../components/WebpUpload.astro";
+import Icon from "../../components/Icon.astro";
+import { parseReaction } from "../../lib/reactions";
+import { reactionsFor, setReaction } from "../../lib/reactions-store";
+import { invalidate } from "../../lib/cache";
 
 const { t, tm, tn, lang, link, num } = useI18n(Astro.locals);
 
@@ -29,6 +33,14 @@ let trDraft = { name: enText?.name ?? "", summary: enText?.summary ?? "", story_
 if (Astro.request.method === "POST" && e.state === "published") {
   const f = await Astro.request.formData();
   const action = String(f.get("action") ?? "");
+  const reaction = parseReaction(action);
+  if (reaction) {
+    const back = link(`/e/${e.slug}#reactions`);
+    if (!user || !canSubmit(user)) return Astro.redirect(`${link("/login")}?next=${encodeURIComponent(back)}`);
+    await setReaction(user.id, e.id, reaction);
+    if (reaction.kind === "like") await invalidate(Astro as never, [e.slug]);
+    return Astro.redirect(back);
+  }
   openForm = action;
   let r;
   if (action === "memory") {
@@ -53,6 +65,7 @@ if (Astro.request.method === "POST" && e.state === "published") {
 }
 const sent = Astro.url.searchParams.get("sent");
 const submitter = await entrySubmitter(e.id);
+const reactions = e.state === "published" ? await reactionsFor(e.id, user?.id ?? null) : null;
 if (Astro.request.method === "GET") cachePage(Astro, [entryTag(e.slug)]);
 const FORMS = ["memory", "screenshot", "edit", "translate"];
 const asked = Astro.url.searchParams.get("form") ?? "";
@@ -92,6 +105,7 @@ const allSnaps = domains[0] ? `https://web.archive.org/web/*/${domains[0]}*` : n
         {e.published_at ? t("entry.published", { when: relTime(e.published_at, lang) }) : t("post.draft")}<br />
         {t("entry.updated", { date: num(e.updated_at.slice(0, 10)) })}<br />
         {t("entry.rev", { n: num(e.rev) })}
+        {e.state === "published" && <><br />{t("entry.views")} <span data-view-slug={e.slug}>{num(e.views)}</span></>}
         {reviewer && <><br /><a href={link(`/admin/e/${e.id}`)}>{t("post.edit")}</a></>}
       </div>
       <div class="body">
@@ -169,6 +183,19 @@ const allSnaps = domains[0] ? `https://web.archive.org/web/*/${domains[0]}*` : n
         </div>
       </div>
     </div>
+    {reactions && (
+      <div class="post-foot" id="reactions">
+        <form method="post">
+          <input type="hidden" name="action" value={reactions.liked ? "unlike" : "like"} />
+          <button class:list={["btn", "react", { on: reactions.liked }]} type="submit" aria-pressed={reactions.liked ? "true" : "false"} title={user ? undefined : t("react.login")}><Icon name="heart" size={13} />{t("react.like")}</button>
+        </form>
+        <span class="react-count">{t("react.count", { n: num(reactions.likes) })}</span>
+        <form method="post" class="react-fav">
+          <input type="hidden" name="action" value={reactions.faved ? "unfav" : "fav"} />
+          <button class:list={["btn", "react", { on: reactions.faved }]} type="submit" aria-pressed={reactions.faved ? "true" : "false"} title={user ? undefined : t("react.login")}><Icon name="star" size={13} />{t(reactions.faved ? "react.faved" : "react.fav")}</button>
+        </form>
+      </div>
+    )}
   </article>
 
   <section class="box">
@@ -260,4 +287,31 @@ const allSnaps = domains[0] ? `https://web.archive.org/web/*/${domains[0]}*` : n
     </section>
   )}
   <WebpUpload />
+<script>
+  import { viewDue } from "../../lib/reactions";
+  import { toEasternDigits } from "@atlal/shared";
+  const out = document.querySelector<HTMLElement>("[data-view-slug]");
+  if (out) {
+    const slug = out.dataset.viewSlug ?? "";
+    const key = `atlal-view:${slug}`;
+    let last: number | null = null;
+    try {
+      const v = localStorage.getItem(key);
+      last = v === null ? null : Number(v);
+    } catch {}
+    const now = Date.now();
+    if (slug && viewDue(last, now)) {
+      try {
+        localStorage.setItem(key, String(now));
+      } catch {}
+      const eastern = document.documentElement.lang === "ar" && localStorage.getItem("atlal-nums") !== "western";
+      fetch("/api/view", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ slug }), keepalive: true })
+        .then((r) => (r.ok ? (r.json() as Promise<{ views?: unknown }>) : null))
+        .then((d: { views?: unknown } | null) => {
+          if (d && typeof d.views === "number") out.textContent = eastern ? toEasternDigits(d.views) : String(d.views);
+        })
+        .catch(() => {});
+    }
+  }
+</script>
 </Base>
