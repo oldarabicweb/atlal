@@ -72,6 +72,10 @@ export function safeLink(url: string | null | undefined): string {
   return /^https?:\/\/[^\s]+$/i.test(u) ? u : "";
 }
 
+export function textDir(text: string): "rtl" | "ltr" {
+  return /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/.test(text) ? "rtl" : "ltr";
+}
+
 export function playbackUrl(url: string | null | undefined): string {
   const m = (url ?? "").trim().match(/^https?:\/\/web\.archive\.org\/web\/(\d{4,14})(?:[a-z]{2}_)?\/(https?:\/\/\S+)$/i);
   return m ? `https://web.archive.org/web/${m[1]}if_/${m[2]}` : "";

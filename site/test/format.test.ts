@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { years, relTime, statusLabel, relationLabel, langName, pick, pickList, initialOf, playbackUrl } from "../src/lib/format";
+import { years, relTime, statusLabel, relationLabel, langName, pick, pickList, initialOf, playbackUrl, textDir } from "../src/lib/format";
 
 const span = (over: Partial<Parameters<typeof years>[0]> = {}) => ({ start_year: 2004, start_approx: 0, end_year: null, end_approx: 0, still_active: 0, ...over });
 
@@ -111,5 +111,17 @@ describe("playbackUrl", () => {
     expect(playbackUrl("https://example.com/web/20050102035721/http://kooora.com/")).toBe("");
     expect(playbackUrl("javascript:alert(1)")).toBe("");
     expect(playbackUrl("")).toBe("");
+  });
+});
+
+describe("textDir", () => {
+  it("reads any text with Arabic in it right to left, even when it starts with Latin letters", () => {
+    expect(textDir("u/0xAlif، «فصل من تاريخ مجموعات لينكس في مصر»، ريديت r/unixegypt")).toBe("rtl");
+    expect(textDir("صفحة التعريف بالموقع، نسخة أرشيف ٢٠٠٥")).toBe("rtl");
+  });
+
+  it("reads text with no Arabic left to right", () => {
+    expect(textDir("Wayback Machine")).toBe("ltr");
+    expect(textDir("https://example.com/")).toBe("ltr");
   });
 });

@@ -6,7 +6,7 @@ import { getEntry, getEntryText, type EntryFull } from "../../lib/db";
 import { isLatinName } from "../../lib/translation";
 import { alternates } from "../../lib/lang";
 import { canReview } from "../../lib/auth";
-import { years, statusLabel, relationLabel, langName, fileUrl, relTime, safeLink, pick } from "../../lib/format";
+import { years, statusLabel, relationLabel, langName, fileUrl, relTime, safeLink, pick, textDir } from "../../lib/format";
 import { renderMarkdown } from "../../lib/markdown";
 import { cachePage, entryTag } from "../../lib/cache";
 import { canSubmit } from "../../lib/auth";
@@ -153,7 +153,7 @@ const allSnaps = domains[0] ? `https://web.archive.org/web/*/${domains[0]}*` : n
           <div style="margin-top:12px;font-size:12px">
             <b>{t("entry.sources")}</b>
             <ol style="margin:4px 0;padding-inline-start:20px">
-              {e.sources.map((s) => <li dir="auto">{safeLink(s.url) ? <a href={safeLink(s.url)} rel="nofollow noopener" target="_blank">{s.text || s.url}</a> : s.text || s.url}</li>)}
+              {e.sources.map((s) => <li><span dir={textDir(s.text || s.url)}>{safeLink(s.url) ? <a href={safeLink(s.url)} rel="nofollow noopener" target="_blank">{s.text || s.url}</a> : s.text || s.url}</span></li>)}
             </ol>
           </div>
         )}
