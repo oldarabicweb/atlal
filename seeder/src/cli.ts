@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { domainOf, SCOPE_END_YEAR } from "@atlal/shared";
-import { Fetcher, RateLimited, pickSnapshots } from "./wayback.ts";
+import { Fetcher, RateLimited, pickSnapshots, shotPlan, type Capture } from "./wayback.ts";
 import { decodeHtml, extract, cleanTitle, hasArabic, guessPlacement } from "./extract.ts";
 import { openBrowser, capture } from "./shots.ts";
 import { PACE, type Pace } from "./pace.ts";
@@ -213,7 +213,7 @@ async function run(listPath: string, opts: { api: string; token: string; maxSnap
 
         if (opts.pages && opts.shots > 0) {
           browser ??= await openBrowser();
-          await uploadShots(browser, fetcher, opts, id, snaps);
+          await uploadShots(browser, fetcher, opts, id, caps);
         }
         state[line.domain] = { at: new Date().toISOString(), result: "created", id, slug: created.body.slug as string, first, last, pages: opts.pages && opts.shots > 0 };
         bump("created");
@@ -242,11 +242,11 @@ async function uploadShots(
   fetcher: Fetcher,
   opts: { api: string; token: string; shots: number },
   id: number,
-  snaps: ReturnType<typeof pickSnapshots>
+  caps: Capture[]
 ) {
-  const shotSnaps = snaps.length <= opts.shots ? snaps : [snaps[0], ...pickEvenly(snaps.slice(1, -1), opts.shots - 2), snaps[snaps.length - 1]].slice(0, opts.shots);
   let n = 0;
-  for (const s of shotSnaps) {
+  for (const s of shotPlan(caps, opts.shots)) {
+    if (n >= opts.shots) break;
     const shot = await capture(browser, s.frame, fetcher);
     if (!shot) continue;
     const q = new URLSearchParams({ entry: String(id), year: s.captured_at.slice(0, 4), source: s.url, w: String(shot.width), h: String(shot.height) });
@@ -268,7 +268,8 @@ async function enrich(opts: { api: string; token: string; maxSnapshots: number; 
     for (const [i, [domain, entry]] of todo.entries()) {
       const tag = `[${i + 1}/${todo.length}] ${domain}`;
       try {
-        const snaps = pickSnapshots(await fetcher.captures(domain), opts.maxSnapshots);
+        const caps = await fetcher.captures(domain);
+        const snaps = pickSnapshots(caps, opts.maxSnapshots);
         if (snaps.length === 0) continue;
         const rep = snaps[Math.min(snaps.length - 1, Math.floor(snaps.length / 3))];
         const raw = await fetcher.get(rep.raw);
@@ -278,7 +279,7 @@ async function enrich(opts: { api: string; token: string; maxSnapshots: number; 
           await recordCandidates(domain, info.outbound, known);
           info.outbound.forEach((d) => known.add(d));
         }
-        const n = await uploadShots(browser, fetcher, opts, entry.id!, snaps);
+        const n = await uploadShots(browser, fetcher, opts, entry.id!, caps);
         state[domain] = { ...entry, pages: true, at: new Date().toISOString() };
         console.log(`${tag}: ${n} screenshots added`);
       } catch (err) {
@@ -350,12 +351,6 @@ async function dossier(opts: { api: string; token: string; pace: Pace; only?: st
       await writeFile(DOSSIER, JSON.stringify(done, null, 2));
     }
   }
-}
-
-function pickEvenly<T>(arr: T[], n: number): T[] {
-  if (n <= 0 || arr.length === 0) return [];
-  if (arr.length <= n) return arr;
-  return Array.from({ length: n }, (_, i) => arr[Math.floor(((i + 0.5) * arr.length) / n)]);
 }
 
 async function candidates(min: number) {

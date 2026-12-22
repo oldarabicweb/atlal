@@ -5,6 +5,7 @@ import { gunzipSync, inflateSync, inflateRawSync, brotliDecompressSync } from "n
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { PACE, Throttle, backoffMs, type Pace } from "./pace.ts";
+import { SCOPE_END_YEAR } from "@atlal/shared";
 
 export type Capture = { timestamp: string; original: string; year: number };
 export type Snapshot = { url: string; raw: string; frame: string; captured_at: string; label: "first" | "last" | "year"; timestamp: string; original: string };
@@ -40,16 +41,23 @@ export function pickSnapshots(caps: Capture[], max: number): Snapshot[] {
     const picked = Array.from({ length: need }, (_, i) => middle[Math.floor(i * step)]);
     chosen = [sorted[0], ...picked, sorted[sorted.length - 1]];
   }
-  return chosen.map((c, i) => {
-    const t = c.timestamp;
-    return {
-      ...snapshotUrls(c),
-      timestamp: t,
-      original: c.original,
-      captured_at: `${t.slice(0, 4)}-${t.slice(4, 6)}-${t.slice(6, 8)}`,
-      label: i === 0 ? "first" : i === chosen.length - 1 && chosen.length > 1 ? "last" : "year",
-    };
-  });
+  return chosen.map((c, i) => snapshotOf(c, i === 0 ? "first" : i === chosen.length - 1 && chosen.length > 1 ? "last" : "year"));
+}
+
+function snapshotOf(c: Capture, label: Snapshot["label"]): Snapshot {
+  const t = c.timestamp;
+  return { ...snapshotUrls(c), timestamp: t, original: c.original, captured_at: `${t.slice(0, 4)}-${t.slice(4, 6)}-${t.slice(6, 8)}`, label };
+}
+
+export function shotPlan(caps: Capture[], n: number): Snapshot[] {
+  const alive = caps.filter((c) => c.year < SCOPE_END_YEAR).sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+  if (alive.length === 0 || n <= 0) return [];
+  const k = Math.min(n, alive.length);
+  const picked = new Set(k === 1 ? [0] : Array.from({ length: k }, (_, i) => Math.round((i * (alive.length - 1)) / (k - 1))));
+  const rest = alive.filter((_, i) => !picked.has(i));
+  const room = n * 2;
+  const fallbacks = rest.length <= room ? rest : Array.from({ length: room }, (_, i) => rest[Math.floor(((i + 0.5) * rest.length) / room)]);
+  return [...[...picked].map((i) => alive[i]), ...fallbacks].map((c) => snapshotOf(c, "year"));
 }
 
 type Raw = { status: number; contentType: string | null; retryAfter: number; body: Buffer };

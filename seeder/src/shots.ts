@@ -3,6 +3,7 @@ import sharp from "sharp";
 import type { Browser } from "playwright-core";
 import { routeFor } from "./pace.ts";
 import { RateLimited, type Fetcher } from "./wayback.ts";
+import { looksParked } from "./extract.ts";
 
 const MAX_ASSETS = 120;
 
@@ -39,6 +40,11 @@ export async function capture(browser: Browser, url: string, fetcher: Fetcher): 
     await page.goto(url, { waitUntil: "load", timeout: fetcher.loadTimeoutMs }).catch(() => null);
     if (limited) throw limited;
     await page.waitForTimeout(2500);
+    const text = await page.evaluate(() => `${document.title} ${document.body?.innerText ?? ""}`).catch(() => "");
+    if (looksParked(text)) {
+      console.warn("  skipped a parked, placeholder or error page");
+      return null;
+    }
     const png = await page.screenshot({ type: "png", fullPage: false });
     const img = sharp(png).resize({ width: 1024, withoutEnlargement: true }).webp({ quality: 74 });
     const { data, info } = await img.toBuffer({ resolveWithObject: true });

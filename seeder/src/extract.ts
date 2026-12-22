@@ -24,10 +24,19 @@ export function detectCharset(buf: Buffer, contentType: string | null): string {
     head.match(/<meta[^>]+charset=["']?([\w-]+)/i)?.[1]?.toLowerCase() ??
     head.match(/<meta[^>]+content=["'][^"']*charset=([\w-]+)/i)?.[1]?.toLowerCase();
   for (const c of [fromMeta, fromHeader]) {
-    if (c && CHARSET_ALIASES[c]) return CHARSET_ALIASES[c];
+    const known = c ? CHARSET_ALIASES[c] : undefined;
+    if (known === "windows-1252" && looksArabicBytes(buf)) return "windows-1256";
+    if (known) return known;
   }
   if (looksUtf8(buf)) return "utf-8";
   return "windows-1256";
+}
+
+function looksArabicBytes(buf: Buffer): boolean {
+  const text = buf.subarray(0, 65536).toString("latin1");
+  const high = text.match(/[\xC0-\xFF]/g)?.length ?? 0;
+  const inRuns = (text.match(/[\xC0-\xFF]{3,}/g) ?? []).reduce((n, r) => n + r.length, 0);
+  return high >= 6 && inRuns / high >= 0.6;
 }
 
 function looksUtf8(buf: Buffer): boolean {
@@ -42,6 +51,13 @@ function looksUtf8(buf: Buffer): boolean {
 export function decodeHtml(buf: Buffer, contentType: string | null): { html: string; charset: string } {
   const charset = detectCharset(buf, contentType);
   return { html: iconv.decode(buf, charset), charset };
+}
+
+const PARKED = /coming soon|domain (name )?(is |may be )?(for sale|parked|expired|available)|buy this domain|namebright|sedoparking|sedo\.com|parkingcrew|hugedomains|godaddy\.com\/domains|under construction|page cannot be found|file or directory not found|404 not found|account (has been )?suspended|default web ?page|tes?t page for|تحت (الإنشاء|الانشاء|التطوير|الصيانة)|النطاق للبيع|الصفحة غير موجودة/i;
+
+export function looksParked(text: string): boolean {
+  const t = text.replace(/\s+/g, " ").trim();
+  return t.length < 1500 && PARKED.test(t);
 }
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", raquo: "»", laquo: "«" };

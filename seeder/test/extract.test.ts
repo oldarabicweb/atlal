@@ -23,6 +23,26 @@ describe("decodeHtml", () => {
     expect(out.html).toContain("مدونة");
   });
 
+  it("reads Arabic pages that wrongly declare a Western charset as windows-1256", () => {
+    const html = '<meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1"><title>شبكة سوالف</title><p>منتديات عامة للنقاش والتقنية</p>';
+    const out = decodeHtml(iconv.encode(html, "windows-1256"), "text/html; charset=iso-8859-1");
+    expect(out.charset).toBe("windows-1256");
+    expect(out.html).toContain("شبكة سوالف");
+  });
+
+  it("reads a tiny Arabic redirect page that declares windows-1252 as windows-1256", () => {
+    const html = '<meta http-equiv="Content-Type" content="text/html; charset=windows-1252"><meta http-equiv="Refresh" content=".1; URL=http://www.swalif.com/go/search/"><title>شبكة سوالف</title>';
+    const out = decodeHtml(iconv.encode(html, "windows-1256"), "text/html; charset=ISO-8859-1");
+    expect(out.html).toContain("شبكة سوالف");
+  });
+
+  it("keeps real Western pages that declare a Western charset", () => {
+    const html = '<meta charset="iso-8859-1"><title>Société générale</title><p>Le café était fermé à côté de l\'église, déjà très âgée.</p>';
+    const out = decodeHtml(iconv.encode(html, "windows-1252"), null);
+    expect(out.charset).toBe("windows-1252");
+    expect(out.html).toContain("Société générale");
+  });
+
   it("keeps utf-8 pages", () => {
     const out = decodeHtml(Buffer.from("<title>أطلال</title>", "utf-8"), "text/html; charset=utf-8");
     expect(out.html).toContain("أطلال");
