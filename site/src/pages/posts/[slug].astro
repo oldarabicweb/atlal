@@ -6,6 +6,9 @@ import { renderMarkdown } from "../../lib/markdown";
 import { relTime } from "../../lib/format";
 import { cachePage } from "../../lib/cache";
 import { useI18n } from "../../i18n";
+import LinkPreview from "../../components/LinkPreview.astro";
+import { linkTargets } from "../../lib/links-store";
+import type { WikiContext } from "../../lib/wikilinks";
 
 const { t, lang, link, num } = useI18n(Astro.locals);
 
@@ -13,6 +16,13 @@ const reviewer = isAdmin(Astro.locals.user);
 const p = await getPost({ slug: Astro.params.slug! }, reviewer);
 if (!p) return new Response(null, { status: 404 });
 cachePage(Astro, []);
+const targets = await linkTargets("ar", [p.body_md]);
+const wiki: WikiContext = {
+  resolve: (k) => targets.get(k) ?? null,
+  href: (slug) => link(`/e/${slug}`),
+  missing: (title) => link(`/submit?name=${encodeURIComponent(title)}`),
+  missingTitle: t("wiki.missing"),
+};
 const listHref = p.kind === "announcement" ? "/blog?kind=announcement" : "/blog";
 const listName = p.kind === "announcement" ? t("posts.announcements") : t("nav.blog");
 ---
@@ -31,9 +41,10 @@ const listName = p.kind === "announcement" ? t("posts.announcements") : t("nav.b
       <div class="body">
         <div dir="auto">
           {p.summary && <p class="summary">{p.summary}</p>}
-          <div class="post-body" set:html={renderMarkdown(p.body_md)} />
+          <div class="post-body" set:html={renderMarkdown(p.body_md, wiki)} />
         </div>
       </div>
     </div>
   </article>
+<LinkPreview />
 </Base>

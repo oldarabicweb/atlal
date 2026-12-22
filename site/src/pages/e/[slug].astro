@@ -14,9 +14,12 @@ import { canSubmit } from "../../lib/auth";
 import { addMemory, addPublicScreenshot, suggestEdit, submitTranslation, entrySubmitter } from "../../lib/contrib";
 import WebpUpload from "../../components/WebpUpload.astro";
 import Icon from "../../components/Icon.astro";
+import LinkPreview from "../../components/LinkPreview.astro";
 import { parseReaction } from "../../lib/reactions";
 import { reactionsFor, setReaction } from "../../lib/reactions-store";
 import { invalidate } from "../../lib/cache";
+import { linkTargets, backlinks } from "../../lib/links-store";
+import type { WikiContext } from "../../lib/wikilinks";
 
 const { t, tm, tn, lang, link, num } = useI18n(Astro.locals);
 
@@ -88,6 +91,16 @@ const nameMark = mark(e.display.name_lang === "ar" && isLatinName(e.display.name
 const textMark = mark(e.display.lang === "ar" && isLatinName(e.name_ar) ? "" : e.display.lang);
 const relName = (r: EntryFull["relations"][number]) => (lang === "ar" ? r.name_ar : r.name_en || r.name_latin || r.name_ar);
 const relMark = (r: EntryFull["relations"][number]) => mark(lang === "ar" ? "ar" : r.name_en ? lang : r.name_latin ? "" : "ar");
+const textLang = e.display.lang === "en" ? "en" : "ar";
+const targets = await linkTargets(textLang, [e.display.story_md]);
+const wiki: WikiContext = {
+  resolve: (k) => targets.get(k) ?? null,
+  href: (slug) => link(`/e/${slug}`),
+  missing: (title) => link(`/submit?name=${encodeURIComponent(title)}`),
+  missingTitle: t("wiki.missing"),
+  self: e.slug,
+};
+const mentionedIn = e.state === "published" ? await backlinks({ id: e.id, slug: e.slug, name_ar: e.name_ar, name_latin: e.name_latin, name_en: enText?.name ?? null }, lang) : [];
 const domains = e.urls.map((u) => u.domain);
 const allSnaps = domains[0] ? `https://web.archive.org/web/*/${domains[0]}*` : null;
 ---
@@ -133,7 +146,7 @@ const allSnaps = domains[0] ? `https://web.archive.org/web/*/${domains[0]}*` : n
         </dl>
         <div {...textMark}>
           {e.display.summary && <p class="summary">{e.display.summary}</p>}
-          {e.display.story_md && <div class="story" set:html={renderMarkdown(e.display.story_md)} />}
+          {e.display.story_md && <div class="story" set:html={renderMarkdown(e.display.story_md, wiki)} />}
         </div>
 
         {e.screenshots.length > 0 && (
@@ -161,6 +174,13 @@ const allSnaps = domains[0] ? `https://web.archive.org/web/*/${domains[0]}*` : n
             {e.relations.map((r) => (
               <div>{relationLabel(r.kind, r.direction, lang)}: <a href={link(`/e/${r.slug}`)} {...relMark(r)}>{relName(r)}</a></div>
             ))}
+          </div>
+        )}
+
+        {mentionedIn.length > 0 && (
+          <div class="mentioned">
+            {t("entry.mentioned_in")}{" "}
+            {mentionedIn.map((b, i) => <>{i > 0 && t("list.sep")}<a href={link(b.kind === "post" ? `/posts/${b.slug}` : `/e/${b.slug}`)} dir="auto">{b.name}</a></>)}
           </div>
         )}
 
@@ -277,6 +297,7 @@ const allSnaps = domains[0] ? `https://web.archive.org/web/*/${domains[0]}*` : n
                   <textarea name="summary" required minlength="10" maxlength="1000">{trDraft.summary}</textarea>
                   <label>{t("translate.story")}</label>
                   <textarea name="story_md" maxlength="20000" rows="10">{trDraft.story_md}</textarea>
+                  <p class="t-desc" style="margin:2px 0 6px">{t("wiki.hint")}</p>
                 </div>
               </div>
               <p><button class="btn primary" type="submit">{t("translate.send")}</button></p>
@@ -314,4 +335,5 @@ const allSnaps = domains[0] ? `https://web.archive.org/web/*/${domains[0]}*` : n
     }
   }
 </script>
+<LinkPreview />
 </Base>

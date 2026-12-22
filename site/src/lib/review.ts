@@ -1,6 +1,8 @@
 import { env } from "cloudflare:workers";
 import { checkEntry, type CheckInput, type Finding } from "./checks";
 import type { WikidataFacts } from "./wikidata";
+import { findMentions } from "./wikilinks";
+import { linkables } from "./links-store";
 
 const db = () => env.DB;
 
@@ -15,7 +17,7 @@ export type CheckRow = {
   findings: Finding[];
 };
 
-type Raw = Omit<CheckInput, "domains" | "sources" | "facts" | "evidence"> & {
+type Raw = Omit<CheckInput, "domains" | "sources" | "facts" | "evidence" | "mentions"> & {
   id: number;
   slug: string;
   name_ar: string;
@@ -53,6 +55,7 @@ export async function loadChecks(): Promise<CheckRow[]> {
       )
       .all<Raw>()
   ).results;
+  const all = await linkables();
   return rows.map((r) => {
     const facts = r.f_websites === null ? null : { inception: r.f_inception, dissolved: r.f_dissolved, websites: JSON.parse(r.f_websites) as string[] };
     return {
@@ -63,7 +66,7 @@ export async function loadChecks(): Promise<CheckRow[]> {
       state: r.state,
       wikidata_id: r.wikidata_id,
       label: r.f_label ?? "",
-      findings: checkEntry({ ...r, domains: JSON.parse(r.domains_json), sources: JSON.parse(r.sources_json), evidence: JSON.parse(r.evidence_json), facts }),
+      findings: checkEntry({ ...r, domains: JSON.parse(r.domains_json), sources: JSON.parse(r.sources_json), evidence: JSON.parse(r.evidence_json), facts, mentions: findMentions(r.story_md, all, r.slug).filter((m) => m.sure).length }),
     };
   });
 }

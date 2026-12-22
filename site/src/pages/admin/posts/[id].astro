@@ -65,6 +65,7 @@ const title = isNew ? (kind === "blog" ? "تدوينة جديدة" : "إعلان
       <textarea name="summary" style="min-height:60px">{post?.summary ?? ""}</textarea>
       <label>النص (Markdown)</label>
       <textarea name="body_md" style="min-height:280px">{post?.body_md ?? ""}</textarea>
+      <p class="t-desc" style="margin:2px 0 6px">للربط بمدخل آخر اكتب اسمه بين قوسين مزدوجين: [[مكتوب]]، أو [[maktoob|نص آخر]]. الرابط لمدخل غير موجود يظهر أحمر.</p>
       <div style="margin-top:8px">
         <label style="display:inline-flex;gap:4px"><input type="checkbox" name="pinned" checked={!!post?.pinned} /> تثبيت في أعلى القائمة</label>
         <label style="display:inline-flex;gap:4px;margin-inline-start:16px"><input type="checkbox" name="banner" checked={!!post?.banner} /> إظهاره كشريط في أعلى كل الصفحات (للإعلانات فقط)</label>

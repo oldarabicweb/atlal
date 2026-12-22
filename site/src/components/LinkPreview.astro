@@ -1,0 +1,72 @@
+<script>
+  const fine = window.matchMedia("(hover: hover) and (pointer: fine)");
+  let card: HTMLDivElement | null = null;
+  let timer = 0;
+  let current: HTMLAnchorElement | null = null;
+
+  function hide() {
+    window.clearTimeout(timer);
+    current = null;
+    card?.remove();
+    card = null;
+  }
+
+  function show(a: HTMLAnchorElement) {
+    const name = a.dataset.pvName ?? "";
+    const yrs = a.dataset.pvYears ?? "";
+    const sum = a.dataset.pvSum ?? "";
+    card?.remove();
+    card = document.createElement("div");
+    card.className = "wl-card";
+    card.setAttribute("role", "tooltip");
+    const head = document.createElement("b");
+    head.textContent = name;
+    head.dir = "auto";
+    card.appendChild(head);
+    if (yrs) {
+      const y = document.createElement("small");
+      y.textContent = yrs;
+      card.appendChild(y);
+    }
+    if (sum) {
+      const p = document.createElement("p");
+      p.textContent = sum;
+      p.dir = "auto";
+      card.appendChild(p);
+    }
+    document.body.appendChild(card);
+    const r = a.getBoundingClientRect();
+    const w = card.offsetWidth;
+    const rtl = document.documentElement.dir === "rtl";
+    let left = rtl ? r.right - w : r.left;
+    left = Math.max(8, Math.min(left, document.documentElement.clientWidth - w - 8));
+    const below = r.bottom + 6 + card.offsetHeight < window.innerHeight;
+    card.style.left = `${left + window.scrollX}px`;
+    card.style.top = `${(below ? r.bottom + 6 : r.top - card.offsetHeight - 6) + window.scrollY}px`;
+  }
+
+  const linkOf = (t: EventTarget | null) => (t instanceof Element ? t.closest<HTMLAnchorElement>("a.wl:not(.new)") : null);
+
+  document.addEventListener("pointerover", (ev) => {
+    if (!fine.matches) return;
+    const a = linkOf(ev.target);
+    if (!a || a === current) return;
+    hide();
+    current = a;
+    timer = window.setTimeout(() => current === a && show(a), 350);
+  });
+  document.addEventListener("pointerout", (ev) => {
+    const a = linkOf(ev.target);
+    if (a && !a.contains(ev.relatedTarget as Node | null)) hide();
+  });
+  document.addEventListener("focusin", (ev) => {
+    const a = linkOf(ev.target);
+    if (a) {
+      current = a;
+      show(a);
+    }
+  });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("keydown", (ev) => ev.key === "Escape" && hide());
+  window.addEventListener("scroll", hide, { passive: true });
+</script>

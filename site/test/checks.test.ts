@@ -19,10 +19,16 @@ const base: CheckInput = {
   wikidata_id: "Q6740419",
   facts: { inception: 1999, dissolved: 2009, websites: ["https://www.maktoob.com/"] },
   evidence: [],
+  mentions: 0,
 };
 const codes = (x: Partial<CheckInput>) => checkEntry({ ...base, ...x }).map((f) => f.code).sort();
 
 describe("checkEntry", () => {
+  it("points out names of other entries that are not linked yet", () => {
+    expect(codes({})).not.toContain("unlinked_mentions");
+    const f = checkEntry({ ...base, mentions: 3 }).find((x) => x.code === "unlinked_mentions");
+    expect(f).toEqual({ level: "info", code: "unlinked_mentions", vars: { count: 3 } });
+  });
   it("flags a story or summary that rests on no source", () => {
     expect(codes({ sources: [] })).toContain("story_unsourced");
     expect(codes({ sources: [] })).not.toContain("only_archive_source");

@@ -226,6 +226,8 @@ dl.facts dd a + a::before { content: "، "; color: var(--faint); }
 
 .story { font-family: var(--read); font-size: 17px; line-height: 2; max-width: 72ch; }
 .story p { margin: 0 0 .8em; }
+.story h2, .story h3 { font-family: var(--read); font-size: 19px; color: var(--title); margin: 1.2em 0 .3em; padding-bottom: 3px; border-bottom: 1px solid var(--line-soft); line-height: 1.5; }
+.story h2:first-child, .story h3:first-child { margin-top: 0; }
 .summary { font-family: var(--read); font-size: 17px; color: var(--text-soft); margin: 0 0 10px; }
 
 .shots { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0; }
@@ -437,3 +439,14 @@ textarea { box-sizing: border-box; padding: 6px 8px; font: inherit; font-size: 1
 .btn.react.on { background: var(--panel-alt); border-color: var(--link); }
 .btn.react.on svg path { fill: currentColor; }
 .react-count { font-size: 12px; color: var(--muted); }
+.story a.wl, .post-body a.wl { text-decoration: none; border-bottom: 1px dotted var(--link); }
+.story a.wl:hover, .post-body a.wl:hover { border-bottom-style: solid; }
+.story a.wl.new, .post-body a.wl.new { color: var(--bad); border-bottom-color: var(--bad); }
+.wl-card { position: absolute; z-index: 50; width: 300px; max-width: calc(100vw - 16px); box-sizing: border-box; padding: 8px 10px; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--head-b); border-radius: 2px; box-shadow: 0 2px 8px rgb(0 0 0 / 0.2); font-size: 12px; color: var(--text); pointer-events: none; }
+.wl-card b { display: block; color: var(--title); font-size: 13px; }
+.wl-card small { display: block; color: var(--muted); margin-top: 1px; }
+.wl-card p { margin: 6px 0 0; line-height: 1.6; color: var(--text-soft); }
+.mentioned { margin-top: 12px; font-size: 12px; color: var(--label); }
+.link-list { margin: 0 0 8px; padding-inline-start: 18px; font-size: 12px; }
+.mentions label { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; font-size: 12px; }
+.mentions .btn { margin-top: 4px; }

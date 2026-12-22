@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { syncLinks } from "./links-store";
 import { slugify } from "@atlal/shared";
 import { safeLink } from "./format";
 import { t, type Key } from "../i18n";
@@ -130,11 +131,12 @@ export async function savePost(input: PostInput, authorId: number, id?: number) 
     id = r!.id;
   }
   if (banner) await db().prepare("UPDATE posts SET banner = 0 WHERE id <> ?").bind(id).run();
+  await syncLinks("post", id!, state === "published" ? [input.body_md] : []);
   return { id: id!, slug };
 }
 
 export async function deletePost(id: number) {
-  await db().prepare("DELETE FROM posts WHERE id = ?").bind(id).run();
+  await db().batch([db().prepare("DELETE FROM links WHERE src_kind = 'post' AND src_id = ?").bind(id), db().prepare("DELETE FROM posts WHERE id = ?").bind(id)]);
 }
 
 export async function listTeam(): Promise<TeamMember[]> {

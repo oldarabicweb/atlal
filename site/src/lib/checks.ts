@@ -19,6 +19,7 @@ export type CheckInput = {
   wikidata_id: string;
   facts: CheckFacts | null;
   evidence: { state: string; year: number | null }[];
+  mentions: number;
 };
 
 export type Level = "error" | "warn" | "info";
@@ -46,6 +47,7 @@ export function checkEntry(x: CheckInput): Finding[] {
   if (!x.summary.trim()) add("warn", "no_summary");
   if (!x.story_md.trim()) add("info", "no_story");
   if (x.screenshots === 0) add("info", "no_shots");
+  if (x.mentions > 0) add("info", "unlinked_mentions", { count: x.mentions });
 
   const pending = x.evidence.filter((e) => e.state === "pending").length;
   if (pending) add("warn", "evidence_pending", { count: pending });

@@ -76,6 +76,7 @@ const sections = [...new Set(subsections.map((s) => s.section_name))];
   <textarea name="summary" style="min-height:60px">{e?.summary ?? ""}</textarea>
   <label>القصة (Markdown)</label>
   <textarea name="story_md" style="min-height:220px">{e?.story_md ?? ""}</textarea>
+  <p class="t-desc" style="margin:2px 0 6px">للربط بمدخل آخر اكتب اسمه بين قوسين مزدوجين: [[مكتوب]]، أو [[maktoob|نص آخر]]. الرابط لمدخل غير موجود يظهر أحمر.</p>
   <div class="row">
     <div><label>العناوين الأصلية (سطر لكل عنوان)</label><textarea class="code" name="urls">{d.urls}</textarea></div>
     <div><label>روابط Wayback Machine (سطر لكل لقطة)</label><textarea class="code" name="archive">{d.archive}</textarea></div>

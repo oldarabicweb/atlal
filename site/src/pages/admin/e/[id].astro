@@ -14,6 +14,8 @@ import FilePick from "../../../components/FilePick.astro";
 import ShotTools from "../../../components/ShotTools.astro";
 import { SCOPE_END_YEAR } from "@atlal/shared";
 import { num, fileUrl } from "../../../lib/format";
+import { findMentions, linkMentions, linkKeys } from "../../../lib/wikilinks";
+import { linkables, linkTargets } from "../../../lib/links-store";
 
 const id = Number(Astro.params.id);
 if (!Number.isInteger(id)) return new Response(null, { status: 404 });
@@ -89,6 +91,20 @@ if (Astro.request.method === "POST") {
         flash = "أضيفت اللقطة.";
       }
     }
+  } else if (action === "autolink") {
+    const all = await linkables();
+    const story = current.story_md ?? "";
+    const picked = new Set(f.getAll("mention").map(String));
+    const found = findMentions(story, all, current.slug).filter((m) => picked.has(m.slug));
+    if (found.length > 0) {
+      await env.DB.prepare("UPDATE entry_texts SET story_md = ?, updated_at = datetime('now') WHERE entry_id = ? AND lang = 'ar'").bind(linkMentions(story, found), id).run();
+      if (current.state === "published") {
+        await writeRevision(id, uid, "ربط الإشارات إلى المداخل الأخرى");
+        await reindexEntry(id);
+        await invalidate(Astro as never, [current.slug]);
+      }
+    }
+    flash = found.length > 0 ? `ربطت ${num(found.length)} من الإشارات.` : "لم تختر إشارة للربط.";
   } else if (action === "shots") {
     const edits = parseShotEdits(f);
     await updateScreenshots(id, edits);
@@ -107,6 +123,11 @@ const afterEnd = e.end_year != null ? allShots.filter((s) => s.year !== null && 
 const noYear = allShots.filter((s) => s.year === null).length;
 const isDraft = e.state === "draft";
 const warn = scopeWarning(e);
+const allLinkables = await linkables();
+const mentions = findMentions(e.story_md ?? "", allLinkables, e.slug);
+const nameOf = new Map(allLinkables.map((x) => [x.slug, x.names[0]]));
+const resolved = await linkTargets("ar", [e.story_md ?? ""]);
+const unresolved = linkKeys(e.story_md ?? "").filter((k) => !resolved.has(k));
 ---
 <Base title={`تحرير: ${e.name_ar}`} reading crumbs={[{ href: "/admin", label: "لوحة المراجعة" }, { label: e.name_ar }]} noindex>
   {flash && <div class="notice ok">{flash}</div>}
@@ -194,6 +215,26 @@ const warn = scopeWarning(e);
           </div>
         </section>
       )}
+      <section class="box">
+        <div class="box-head soft"><span>روابط القصة</span><small>{num(resolved.size)}</small></div>
+        <div class="box-body">
+          {mentions.length > 0 ? (
+            <>
+              <form method="post" class="mentions">
+                <input type="hidden" name="action" value="autolink" />
+                <p class="t-desc" style="margin:0 0 6px">تذكر القصة هذه المداخل بلا رابط. الكلمة المفردة قد تكون كلمة عادية، فلم تحدد مسبقا:</p>
+                {mentions.map((m) => (
+                  <label><input type="checkbox" name="mention" value={m.slug} checked={m.sure} /> {m.text}{nameOf.get(m.slug) !== m.text && <span class="t-desc"> ({nameOf.get(m.slug)})</span>}</label>
+                ))}
+                <button class="btn" type="submit">اربط أول ذكر لما حددته</button>
+              </form>
+            </>
+          ) : (
+            <p class="t-desc" style="margin:0">لا إشارات بلا رابط.</p>
+          )}
+          {unresolved.length > 0 && <p class="t-desc" style="margin:8px 0 0">{num(unresolved.length)} من روابطها لمداخل غير منشورة أو غير موجودة، فتظهر حمراء.</p>}
+        </div>
+      </section>
       <section class="box">
         <div class="box-head soft"><span>حذف بيانات شخصية</span></div>
         <form method="post" class="box-body edit">

@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { syncLinks, forgetLinkIndex } from "./links-store";
 import type { Lang } from "./lang";
 import { normalizeArabic, searchTokens, domainOf, slugify } from "@atlal/shared";
 import { deleteFile } from "./files";
@@ -455,8 +456,13 @@ export async function saveEntry(input: EntryInput, opts: { id?: number; userId?:
 export async function reindexEntry(id: number) {
   const e = await getEntry({ id }, { includeDraft: true });
   await db().prepare("DELETE FROM entry_search WHERE entry_id = ?").bind(id).run();
-  if (!e || e.state !== "published") return;
+  forgetLinkIndex();
+  if (!e || e.state !== "published") {
+    await syncLinks("entry", id, []);
+    return;
+  }
   const extra = await db().prepare("SELECT name, summary, story_md FROM entry_texts WHERE entry_id = ? AND lang <> 'ar'").bind(id).all<{ name: string; summary: string; story_md: string }>();
+  await syncLinks("entry", id, [e.story_md, ...extra.results.map((x) => x.story_md)]);
   const parts = [
     e.name_ar,
     e.name_latin,
@@ -628,6 +634,7 @@ export async function purgeEntry(id: number, note: string, opts: { deleteRow?: b
   if (opts.deleteRow) {
     await db().batch([
       db().prepare("DELETE FROM entry_search WHERE entry_id = ?").bind(id),
+      db().prepare("DELETE FROM links WHERE src_kind = 'entry' AND src_id = ?").bind(id),
       db().prepare("DELETE FROM submissions WHERE entry_id = ?").bind(id),
       db().prepare("DELETE FROM entries WHERE id = ?").bind(id),
     ]);
@@ -635,6 +642,7 @@ export async function purgeEntry(id: number, note: string, opts: { deleteRow?: b
   }
   await db().batch([
     db().prepare("DELETE FROM entry_search WHERE entry_id = ?").bind(id),
+    db().prepare("DELETE FROM links WHERE src_kind = 'entry' AND src_id = ?").bind(id),
     db().prepare("DELETE FROM screenshots WHERE entry_id = ?").bind(id),
     db().prepare("DELETE FROM memories WHERE entry_id = ?").bind(id),
     db().prepare("DELETE FROM entry_texts WHERE entry_id = ?").bind(id),

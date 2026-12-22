@@ -8,6 +8,7 @@ import { num, relTime, years, fileUrl, langName } from "../../lib/format";
 import { acceptSubmission, rejectAny } from "../../lib/contrib";
 import { invalidate } from "../../lib/cache";
 import { isAdmin } from "../../lib/auth";
+import { wantedEntries } from "../../lib/links-store";
 
 let flash = "";
 if (Astro.request.method === "POST") {
@@ -25,7 +26,7 @@ if (Astro.request.method === "POST") {
     flash = `صدرت البيانات المفتوحة: ${num(r.entries)} مدخل.`;
   }
 }
-const [queue, stats, exp] = await Promise.all([listQueue(), getStats(), headFile(EXPORT_KEY)]);
+const [queue, stats, exp, wanted] = await Promise.all([listQueue(), getStats(), headFile(EXPORT_KEY), wantedEntries(15)]);
 const KIND: Record<string, string> = { entry: "مدخل جديد", edit: "تعديل", screenshot: "لقطة", memory: "ذكرى", translation: "ترجمة" };
 const ORIGIN: Record<string, string> = { seeded: "من أداة الجمع", public: "من زائر", admin: "من الفريق" };
 const payloadNote = (j: string) => {
@@ -138,6 +139,19 @@ const proposal = (j: string) => {
           منشور: <b>{num(stats.entries)}</b><br />
           بانتظار المراجعة: <b>{num(stats.pending)}</b><br />
           لقطات: <b>{num(stats.screenshots)}</b>
+        </div>
+      </section>
+      <section class="box">
+        <div class="box-head soft"><span>مداخل مطلوبة</span><small>{num(wanted.length)}</small></div>
+        <div class="box-body">
+          {wanted.length > 0 ? (
+            <>
+              <p class="t-desc" style="margin:0 0 6px">أسماء تشير إليها الروابط الحمراء في المداخل والمقالات المنشورة، والأكثر طلبا أولا.</p>
+              <ul class="link-list">{wanted.map((w) => <li><a href={`/submit?name=${encodeURIComponent(w.label)}`} dir="auto">{w.label}</a> <span class="t-desc">({num(w.count)})</span></li>)}</ul>
+            </>
+          ) : (
+            <p class="t-desc" style="margin:0">لا روابط حمراء الآن.</p>
+          )}
         </div>
       </section>
     </aside>

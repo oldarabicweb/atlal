@@ -13,6 +13,8 @@ const { t, tm, lang, link, num } = useI18n(Astro.locals);
 const user = Astro.locals.user;
 let errors: Msg[] = [];
 let v: PublicEntry = { name: "", name_latin: "", urls: [], subsection_id: null, type_id: null, start_year: null, end_year: null, still_active: false, summary: "", story_md: "", sources: [], note: "" };
+const asked = (Astro.url.searchParams.get("name") ?? "").trim().slice(0, 200);
+if (asked) v.name = asked;
 
 
 if (Astro.request.method === "POST" && user) {
@@ -87,6 +89,7 @@ const sectionLabel = (ar: string) => { const s = subsections.find((x) => x.secti
               <textarea name="summary" maxlength="600" style="min-height:60px">{v.summary}</textarea>
               <label>{t("submit.story")}</label>
               <textarea name="story_md" style="min-height:160px" placeholder={t("submit.story_hint")}>{v.story_md}</textarea>
+              <p class="t-desc" style="margin:2px 0 6px">{t("wiki.hint")}</p>
               <label>{t("submit.sources")}</label>
               <textarea class="code" name="sources" style="min-height:60px">{v.sources.join("\n")}</textarea>
               <label>{t("submit.note")}</label>
