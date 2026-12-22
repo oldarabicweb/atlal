@@ -1,31 +1,19 @@
-# Contributing to أطلال
+# المساهمة في أطلال
 
-Thank you for helping preserve the old Arabic web. There are three ways to help, and only the last one needs this repository.
+شكرا لرغبتك في حفظ الويب العربي القديم. معظم المساهمات تتم على الموقع نفسه ولا تحتاج هذا المستودع: اقتراح موقع جديد من «أضف موقعا»، وإضافة ذكرى أو لقطة أو تصحيح إلى صفحة أي مدخل، وترجمة قصص المداخل من صفحاتها. كل ذلك يراجعه فريق أطلال قبل نشره. وإن أردت أن تسأل أو تناقش فكرة قبل أن تبدأ، فتعال إلى [ديسكورد](https://discord.gg/uEmWUKrMrQ).
 
-1. **Add a site or a memory.** Use "أضف موقعا" (Add a site) on the site. Every submission is reviewed before it is published.
-2. **Translate an entry.** Entry stories are translated on the site, on each entry page, and reviewed there.
-3. **Improve the interface or the code.** That happens here.
+## ما يدخل الأرشيف
 
-To ask a question or talk an idea through first, join us on [Discord](https://discord.gg/uEmWUKrMrQ).
+يضم أطلال المواقع والمجتمعات والبرامج التي بدأت قبل عام ٢٠١٢. النص العربي هو الأصل، وما يصلنا بلغة أخرى نقبله ونعلمه بحاجته إلى نسخة عربية. وكل ما تضيفه من محتوى ينشر برخصة المشاع الإبداعي CC BY-SA 4.0، فإرسالك له موافقة على ذلك.
 
-## Interface translations
+## ترجمة الواجهة
 
-Interface text lives in `site/src/i18n/`. See [site/src/i18n/README.md](site/src/i18n/README.md). Small fixes can be made directly in the GitHub editor and sent as a pull request.
+نصوص الواجهة في مجلد `site/src/i18n/`، ملف لكل لغة، والأصل هو `ar.json`. طريقة إضافة لغة أو تحسين ترجمة مشروحة في [site/src/i18n/README.md](site/src/i18n/README.md)، والتصحيحات الصغيرة يمكن إرسالها من محرر GitHub مباشرة.
 
-## Code
+## الكود
 
-1. Install Node 22.23.4 or newer and pnpm, then run `pnpm install`.
-2. Follow "Running locally" in the [README](README.md).
-3. Run `pnpm -r test` before opening a pull request. The same tests run automatically on every pull request.
+لتشغيل الموقع على جهازك اتبع [دليل التطوير](docs/development.md). اجعل كل طلب دمج لموضوع واحد، وشغل `pnpm -r test` قبل إرساله، وهي الاختبارات نفسها التي تعمل تلقائيا على كل طلب. لا تكتب نصوص الواجهة داخل الصفحات مباشرة، بل أضف مفتاحا إلى `ar.json` و `en.json` معا، وهناك اختبار يتحقق من ذلك.
 
-Keep changes focused, one topic per pull request. Interface text never goes directly in a page: add a key to both `ar.json` and `en.json` instead. A test enforces this.
+## الترخيص
 
-## Content rules
-
-1. Scope: sites, communities and software that started before 2012.
-2. Arabic is the source text. A submission in another language is accepted and marked as needing an Arabic version.
-3. Archive content is published under CC BY-SA 4.0. By submitting, you agree to that license.
-
-## License
-
-By contributing code you agree that it is released under the GNU Affero General Public License, version 3 or later, as described in [LICENSE](LICENSE).
+بمساهمتك في الكود توافق على نشره برخصة GNU Affero العامة، الإصدار ٣ أو أحدث، كما في [LICENSE](LICENSE). الخطوط في `site/public/fonts/` مرخصة برخصة SIL للخطوط المفتوحة، وملفات رخصها بجانبها.
