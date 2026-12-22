@@ -348,6 +348,8 @@
   "entry.form.memory_send": "Send memory",
   "entry.form.shot": "Add a screenshot",
   "entry.form.shot_file": "Image (shrunk automatically, 2 MB at most)",
+  "file.choose": "Choose a picture",
+  "file.none": "No picture chosen yet",
   "entry.form.shot_caption": "Short caption",
   "entry.form.shot_year": "Year",
   "entry.form.shot_source": "Source link, if any",

@@ -1,4 +1,5 @@
 ---
+import FilePick from "../../components/FilePick.astro";
 import Wayback from "../../components/Wayback.astro";
 import { useI18n, type Msg } from "../../i18n";
 import Base from "../../layouts/Base.astro";
@@ -209,7 +210,7 @@ const allSnaps = domains[0] ? `https://web.archive.org/web/*/${domains[0]}*` : n
             <form class="edit" method="post" enctype="multipart/form-data" data-webp>
               <input type="hidden" name="action" value="screenshot" />
               <div class="row">
-                <div><label>{t("entry.form.shot_file")}</label><input type="file" name="file" accept="image/*" required /></div>
+                <div><label for="shot-file">{t("entry.form.shot_file")}</label><FilePick id="shot-file" choose={t("file.choose")} none={t("file.none")} required /></div>
                 <div><label>{t("entry.form.shot_caption")}</label><input type="text" name="caption" maxlength="300" /></div>
                 <div><label>{t("entry.form.shot_year")}</label><input type="number" name="year" min="1980" max="2030" /></div>
                 <div><label>{t("entry.form.shot_source")}</label><input type="url" name="source_url" dir="ltr" /></div>

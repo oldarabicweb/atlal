@@ -10,6 +10,7 @@ import { parseEntryForm, validateEntry, scopeWarning, parseShotEdits } from "../
 import { invalidate } from "../../../lib/cache";
 import { storeShot } from "../../../lib/files";
 import WebpUpload from "../../../components/WebpUpload.astro";
+import FilePick from "../../../components/FilePick.astro";
 import ShotTools from "../../../components/ShotTools.astro";
 import { SCOPE_END_YEAR } from "@atlal/shared";
 import { num, fileUrl } from "../../../lib/format";
@@ -167,7 +168,7 @@ const warn = scopeWarning(e);
           <form class="edit" method="post" enctype="multipart/form-data" id="upload-form" data-webp style="margin-top:10px">
             <input type="hidden" name="action" value="upload" />
             <div class="row">
-              <div><label>صورة (تحول إلى WebP تلقائيا)</label><input type="file" name="file" accept="image/*" required /></div>
+              <div><label for="upload-file">صورة (تحول إلى WebP تلقائيا)</label><FilePick id="upload-file" choose="اختر صورة" none="لم تختر صورة بعد" required /></div>
               <div><label>الوصف</label><input type="text" name="caption" /></div>
               <div><label>السنة</label><input type="number" name="year" min="1980" max="2030" /></div>
               <div><label>رابط المصدر</label><input type="url" name="source_url" dir="ltr" /></div>

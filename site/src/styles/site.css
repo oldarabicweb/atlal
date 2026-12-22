@@ -112,7 +112,8 @@ a:hover { text-decoration: underline; }
 .navbar nav a { margin-inline-end: 14px; font-size: 12.5px; }
 .navbar nav a.on { font-weight: bold; color: var(--nav-on); }
 .navbar form { display: flex; }
-.navbar input[type=search] { font: inherit; padding: 3px 8px; border: 1px solid var(--line); border-inline-end: 0; width: 220px; background: var(--input-bg); color: var(--text); }
+.navbar input[type=search] { border: 1px solid var(--line); width: 220px; background: var(--input-bg); color: var(--text); border-start-end-radius: 0; border-end-end-radius: 0; }
+.navbar form .btn { margin-inline-start: -1px; border-start-start-radius: 0; border-end-start-radius: 0; }
 .navbar button { font: inherit; padding: 3px 10px; }
 
 .crumbs { font-size: 12px; color: var(--muted); padding: 10px 0 8px; }
@@ -175,19 +176,26 @@ table.grid td.side a { font-weight: bold; }
 
 .filters { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: end; padding: 8px 10px; background: var(--panel-sunk); border-bottom: 1px solid var(--line-sunk); font-size: 12px; }
 .filters label { display: flex; flex-direction: column; gap: 2px; color: var(--label); }
-.filters select, .filters input { font: inherit; font-size: 12px; padding: 2px 4px; border: 1px solid var(--input-line); background: var(--input-bg); color: var(--text); max-width: 150px; }
+.filters select, .filters input { border: 1px solid var(--input-line); background: var(--input-bg); color: var(--text); max-width: 130px; }
 .filters input[type=number] { width: 70px; }
 
 .btn {
-  display: inline-block;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--ctl-h);
   font: inherit;
   font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
   background: linear-gradient(var(--btn-a), var(--btn-b));
   border: 1px solid var(--line);
   color: var(--link);
-  padding: 3px 10px;
+  padding: 0 12px;
   cursor: pointer;
   border-radius: 2px;
+  vertical-align: middle;
 }
 .btn:hover { background: linear-gradient(var(--btn-a), var(--btn-hover)); text-decoration: none; }
 .btn.primary { background: linear-gradient(#5a8a5f, #3d6e44); color: #fff; border-color: #2f5a35; }
@@ -249,7 +257,7 @@ dl.facts dd a + a::before { content: "، "; color: var(--faint); }
 
 form.edit label { display: block; font-size: 12px; color: var(--label); margin: 8px 0 2px; }
 form.edit input[type=text], form.edit input[type=password], form.edit input[type=url], form.edit input[type=number], form.edit select, form.edit textarea {
-  font: inherit; font-size: 13px; width: 100%; padding: 4px 6px; border: 1px solid var(--input-line); background: var(--input-bg); color: var(--text);
+  width: 100%; border: 1px solid var(--input-line); background: var(--input-bg); color: var(--text);
 }
 form.edit textarea { min-height: 90px; font-family: var(--read); font-size: 15px; line-height: 1.8; }
 form.edit textarea.code { font-family: ui-monospace, monospace; font-size: 12px; direction: ltr; text-align: left; min-height: 70px; }
@@ -408,3 +416,16 @@ details[open] > summary::before { clip-path: polygon(0 0, 100% 0, 50% 100%); }
 .file-hidden { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip-path: inset(50%); }
 .avatar-actions form:focus-within label.btn { outline: 2px solid var(--link); outline-offset: 1px; }
 label.btn { cursor: pointer; }
+
+:root { --ctl-h: 30px; }
+input:not([type]), input[type=text], input[type=search], input[type=url], input[type=number], input[type=password], input[type=email], select {
+  box-sizing: border-box; height: var(--ctl-h); padding: 0 8px; font: inherit; font-size: 13px; line-height: normal; border-radius: 2px; vertical-align: middle;
+}
+textarea { box-sizing: border-box; padding: 6px 8px; font: inherit; font-size: 13px; border-radius: 2px; }
+.filters-actions { display: inline-flex; gap: 6px; }
+.file-pick { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; height: var(--ctl-h); }
+.file-pick .file-hidden { inset-inline-start: 0; bottom: 0; }
+.file-pick .file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
+.file-pick.has-file .file-name { color: var(--text); }
+.file-pick:focus-within label.btn { outline: 2px solid var(--link); outline-offset: 1px; }
+.file-pick label.btn { display: inline-flex; margin: 0; color: var(--link); font-size: 12px; flex: none; }

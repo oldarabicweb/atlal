@@ -47,6 +47,6 @@ const here = Astro.locals.path.split("?")[0];
       <option value="recent" selected={values.sort === "recent"}>{t("filters.sort.recent")}</option>
     </select>
   </label>
-  <button class="btn" type="submit">{t("filters.apply")}</button>
-  <a class="btn" href={link(here + (keepQ && values.q ? `?q=${encodeURIComponent(values.q)}` : ""))}>{t("filters.clear")}</a>
+  <span class="filters-actions"><button class="btn" type="submit">{t("filters.apply")}</button>
+  <a class="btn" href={link(here + (keepQ && values.q ? `?q=${encodeURIComponent(values.q)}` : ""))}>{t("filters.clear")}</a></span>
 </form>

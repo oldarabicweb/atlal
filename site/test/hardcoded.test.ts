@@ -29,6 +29,7 @@ export const TRANSLATED_FILES = [
   "pages/e/[slug].astro",
   "components/WebpUpload.astro",
   "components/Wayback.astro",
+  "components/FilePick.astro",
 ];
 
 describe("interface text lives in the dictionaries", () => {

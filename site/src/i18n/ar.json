@@ -348,6 +348,8 @@
   "entry.form.memory_send": "أرسل الذكرى",
   "entry.form.shot": "أضف لقطة شاشة",
   "entry.form.shot_file": "الصورة (تصغر تلقائيا، ٢ م.ب كحد أقصى)",
+  "file.choose": "اختر صورة",
+  "file.none": "لم تختر صورة بعد",
   "entry.form.shot_caption": "وصف قصير",
   "entry.form.shot_year": "السنة",
   "entry.form.shot_source": "رابط المصدر إن وجد",

@@ -1,0 +1,28 @@
+---
+interface Props {
+  id: string;
+  choose: string;
+  none: string;
+  accept?: string;
+  name?: string;
+  required?: boolean;
+}
+const { id, choose, none, accept = "image/*", name = "file", required = false } = Astro.props;
+---
+<span class="file-pick">
+  <input id={id} class="file-hidden" type="file" name={name} accept={accept} required={required} />
+  <label class="btn" for={id}>{choose}</label>
+  <span class="file-name" data-none={none}>{none}</span>
+</span>
+<script>
+  for (const box of document.querySelectorAll<HTMLElement>(".file-pick")) {
+    const input = box.querySelector<HTMLInputElement>("input[type=file]");
+    const out = box.querySelector<HTMLElement>(".file-name");
+    if (!input || !out) continue;
+    input.addEventListener("change", () => {
+      const file = input.files?.[0];
+      out.textContent = file ? file.name : out.dataset.none ?? "";
+      box.classList.toggle("has-file", !!file);
+    });
+  }
+</script>
