@@ -79,3 +79,20 @@ export function formDefaults(e: EntryFull | null) {
     relations: e.relations.filter((r) => r.direction === "out").map((r) => `${r.slug} | ${r.kind}`).join("\n"),
   };
 }
+
+export function parseShotEdits(f: FormData) {
+  const now = str(f, "delete_now");
+  return f
+    .getAll("shot_id")
+    .map(String)
+    .filter((sid) => /^\d+$/.test(sid))
+    .map((sid) => {
+      const year = int(f, `year_${sid}`);
+      return {
+        id: Number(sid),
+        caption: str(f, `caption_${sid}`),
+        year: year !== null && year >= 1980 && year <= 2100 ? year : null,
+        remove: f.get(`remove_${sid}`) === "on" || now === sid,
+      };
+    });
+}

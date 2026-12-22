@@ -352,3 +352,11 @@ ul.findings li { margin: 2px 0; }
 .ev-pending { color: var(--warn); font-weight: bold; }
 .ev-accepted { color: var(--ok); font-weight: bold; }
 .ev-rejected { color: var(--muted); }
+.shot { position: relative; }
+.shot:has(input[name^=remove_]:checked) { border-color: #8f3d31; box-shadow: 0 0 0 2px #b0574a inset; }
+.shot:has(input[name^=remove_]:checked) img { opacity: .35; filter: grayscale(1); }
+.shot-flag { position: absolute; top: 4px; inset-inline-start: 4px; background: #8f3d31; color: #fff; font-size: 10px; padding: 1px 5px; border-radius: 2px; }
+.shot-tools { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--label); }
+.shot-count { color: #8f3d31; font-weight: bold; }
+.shot-actions { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.shot-now { background: none; border: 0; padding: 0; color: #a0432f; cursor: pointer; font: inherit; text-decoration: underline; }

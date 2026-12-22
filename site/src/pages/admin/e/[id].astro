@@ -6,10 +6,12 @@ import {
   getEntry, getTerms, getSubsections, saveEntry, publishEntry, unpublishEntry, writeRevision, reindexEntry,
   rejectSubmission, purgeEntry, redactText, addScreenshot, updateScreenshots,
 } from "../../../lib/db";
-import { parseEntryForm, validateEntry, scopeWarning } from "../../../lib/forms";
+import { parseEntryForm, validateEntry, scopeWarning, parseShotEdits } from "../../../lib/forms";
 import { invalidate } from "../../../lib/cache";
 import { storeShot } from "../../../lib/files";
 import WebpUpload from "../../../components/WebpUpload.astro";
+import ShotTools from "../../../components/ShotTools.astro";
+import { SCOPE_END_YEAR } from "@atlal/shared";
 import { num, fileUrl } from "../../../lib/format";
 
 const id = Number(Astro.params.id);
@@ -87,18 +89,11 @@ if (Astro.request.method === "POST") {
       }
     }
   } else if (action === "shots") {
-    const ids = f.getAll("shot_id").map(Number);
-    await updateScreenshots(
-      id,
-      ids.map((sid) => ({
-        id: sid,
-        caption: String(f.get(`caption_${sid}`) ?? ""),
-        year: Number(f.get(`year_${sid}`)) || null,
-        remove: f.get(`remove_${sid}`) === "on",
-      }))
-    );
+    const edits = parseShotEdits(f);
+    await updateScreenshots(id, edits);
     await invalidate(Astro as never, [current.slug]);
-    flash = "حدثت اللقطات.";
+    const gone = edits.filter((x) => x.remove).length;
+    flash = gone > 0 ? `حدثت اللقطات وحذفت ${num(gone)}.` : "حدثت اللقطات.";
   }
 }
 
@@ -106,6 +101,9 @@ const e = await getEntry({ id }, { includeDraft: true });
 if (!e) return Astro.redirect("/admin");
 const [terms, subsections] = await Promise.all([getTerms(), getSubsections()]);
 const allShots = (await env.DB.prepare("SELECT id, r2_key, caption, year, source_url FROM screenshots WHERE entry_id = ? ORDER BY sort, year, id").bind(id).all<{ id: number; r2_key: string; caption: string; year: number | null; source_url: string }>()).results;
+const lateShots = allShots.filter((s) => s.year !== null && s.year >= SCOPE_END_YEAR).length;
+const afterEnd = e.end_year != null ? allShots.filter((s) => s.year !== null && s.year > e.end_year!).length : 0;
+const noYear = allShots.filter((s) => s.year === null).length;
 const isDraft = e.state === "draft";
 const warn = scopeWarning(e);
 ---
@@ -129,22 +127,41 @@ const warn = scopeWarning(e);
         <div class="box-head soft"><span>لقطات الشاشة</span><small>{num(allShots.length)}</small></div>
         <div class="box-body">
           {allShots.length > 0 && (
-            <form class="edit" method="post">
+            <form class="edit" method="post" data-shots>
               <input type="hidden" name="action" value="shots" />
-              <div class="shots">
-                {allShots.map((s) => (
-                  <div class="shot">
-                    <input type="hidden" name="shot_id" value={s.id} />
-                    <a href={fileUrl(s.r2_key)} target="_blank"><img src={fileUrl(s.r2_key)} alt="" loading="lazy" /></a>
-                    <div style="padding:4px 6px">
-                      <input type="text" name={`caption_${s.id}`} value={s.caption} placeholder="وصف" />
-                      <input type="number" name={`year_${s.id}`} value={s.year ?? ""} placeholder="السنة" />
-                      <label><input type="checkbox" name={`remove_${s.id}`} /> حذف</label>
-                    </div>
-                  </div>
-                ))}
+              <div class="shot-tools">
+                <span>تحديد للحذف:</span>
+                <button type="button" class="btn" data-pick="all">الكل</button>
+                <button type="button" class="btn" data-pick="none">لا شيء</button>
+                <button type="button" class="btn" data-pick="invert">عكس التحديد</button>
+                {lateShots > 0 && <button type="button" class="btn" data-pick="late">من {num(SCOPE_END_YEAR)} وما بعدها ({num(lateShots)})</button>}
+                {afterEnd > 0 && <button type="button" class="btn" data-pick="after-end">بعد سنة النهاية ({num(afterEnd)})</button>}
+                {noYear > 0 && <button type="button" class="btn" data-pick="no-year">بلا سنة ({num(noYear)})</button>}
+                <span class="shot-count" aria-live="polite"></span>
               </div>
-              <button class="btn" type="submit">حفظ اللقطات</button>
+              <p class="t-desc" style="margin:4px 0 0">اضغط مع Shift على مربع ثم على آخر لتحديد كل ما بينهما. لا يحذف شيء قبل الحفظ، إلا بزر «احذف الآن».</p>
+              <div class="shots">
+                {allShots.map((s) => {
+                  const late = s.year !== null && s.year >= SCOPE_END_YEAR;
+                  const pastEnd = s.year !== null && e.end_year != null && s.year > e.end_year;
+                  return (
+                    <div class="shot" data-year={s.year ?? ""} data-late={late ? "1" : undefined} data-after-end={pastEnd ? "1" : undefined}>
+                      <input type="hidden" name="shot_id" value={s.id} />
+                      <a href={fileUrl(s.r2_key)} target="_blank"><img src={fileUrl(s.r2_key)} alt="" loading="lazy" /></a>
+                      {(late || pastEnd) && <span class="shot-flag">{late ? "خارج النطاق" : "بعد النهاية"}</span>}
+                      <div style="padding:4px 6px">
+                        <input type="text" name={`caption_${s.id}`} value={s.caption} placeholder="وصف" />
+                        <input type="number" name={`year_${s.id}`} value={s.year ?? ""} placeholder="السنة" />
+                        <div class="shot-actions">
+                          <label><input type="checkbox" name={`remove_${s.id}`} /> حذف</label>
+                          <button type="submit" class="shot-now" name="delete_now" value={s.id}>احذف الآن</button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <button class="btn" type="submit" data-save>حفظ اللقطات</button>
             </form>
           )}
           <form class="edit" method="post" enctype="multipart/form-data" id="upload-form" data-webp style="margin-top:10px">
@@ -221,4 +238,5 @@ const warn = scopeWarning(e);
     </aside>
   </div>
   <WebpUpload />
+  <ShotTools />
 </Base>

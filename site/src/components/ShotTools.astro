@@ -1,0 +1,69 @@
+<script>
+  for (const form of document.querySelectorAll<HTMLFormElement>("form[data-shots]")) {
+    const boxes = [...form.querySelectorAll<HTMLInputElement>("input[type=checkbox][name^=remove_]")];
+    const shotOf = (b: HTMLInputElement) => b.closest<HTMLElement>(".shot")!;
+    const count = form.querySelector<HTMLElement>(".shot-count");
+    const save = form.querySelector<HTMLButtonElement>("button[data-save]");
+    const saveLabel = save?.textContent ?? "";
+    let dirty = false;
+    let last: HTMLInputElement | null = null;
+
+    const refresh = () => {
+      const n = boxes.filter((b) => b.checked).length;
+      const ar = n.toLocaleString("ar-EG");
+      if (count) count.textContent = n > 0 ? `محدد للحذف: ${ar}` : "";
+      if (save) save.textContent = n > 0 ? `${saveLabel} وحذف ${ar}` : saveLabel;
+      save?.classList.toggle("danger", n > 0);
+    };
+
+    const picks: Record<string, (b: HTMLInputElement) => boolean> = {
+      all: () => true,
+      none: () => false,
+      invert: (b) => !b.checked,
+      late: (b) => b.checked || shotOf(b).dataset.late === "1",
+      "after-end": (b) => b.checked || shotOf(b).dataset.afterEnd === "1",
+      "no-year": (b) => b.checked || shotOf(b).dataset.year === "",
+    };
+
+    for (const btn of form.querySelectorAll<HTMLButtonElement>("button[data-pick]")) {
+      btn.addEventListener("click", () => {
+        const rule = picks[btn.dataset.pick ?? ""];
+        if (!rule) return;
+        for (const b of boxes) b.checked = rule(b);
+        dirty = true;
+        refresh();
+      });
+    }
+
+    for (const b of boxes) {
+      b.addEventListener("click", (ev) => {
+        if (ev.shiftKey && last && last !== b) {
+          const [from, to] = [boxes.indexOf(last), boxes.indexOf(b)].sort((x, y) => x - y);
+          for (const x of boxes.slice(from, to + 1)) x.checked = b.checked;
+        }
+        last = b;
+        dirty = true;
+        refresh();
+      });
+    }
+
+    form.addEventListener("input", () => (dirty = true));
+
+    form.addEventListener("submit", (ev) => {
+      const by = (ev as SubmitEvent).submitter as HTMLButtonElement | null;
+      const n = boxes.filter((b) => b.checked).length;
+      if (by?.name === "delete_now") {
+        if (!confirm("حذف هذه اللقطة نهائيا الآن؟ ستحفظ معها بقية التعديلات.")) return ev.preventDefault();
+      } else if (n > 0 && !confirm(`حذف ${n.toLocaleString("ar-EG")} من اللقطات نهائيا؟`)) {
+        return ev.preventDefault();
+      }
+      dirty = false;
+    });
+
+    window.addEventListener("beforeunload", (ev) => {
+      if (dirty) ev.preventDefault();
+    });
+
+    refresh();
+  }
+</script>
