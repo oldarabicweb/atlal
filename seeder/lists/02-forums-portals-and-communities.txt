@@ -1,0 +1,19 @@
+# Second seed list: big forums, national portals, early online press, communities and libraries.
+# domain | subsection | type | fields | countries | الاسم العربي | Latin name
+swalif.com | forums | forum | general,tech | sa | سوالف | Swalif
+traidnt.net | forums | forum | tech | sa | ترايدنت | Traidnt
+arabhardware.net | forums | forum | tech |  | عرب هاردوير | Arab Hardware
+startimes.com | forums | forum | general |  | ستار تايمز | Star Times
+djelfa.info | forums | forum | general,education | dz | منتديات الجلفة | Djelfa Forums
+lakii.com | forums | forum | family |  | لكِ | Lakii
+kooora.com | portals | portal | sports |  | كووورة | Kooora
+masrawy.com | portals | portal | general,news | eg | مصراوي | Masrawy
+naseej.com | portals | portal | general | sa | نسيج | Naseej
+jeeran.com | services | service | general | jo | جيران | Jeeran
+elaph.com | magazines | magazine | news |  | إيلاف | Elaph
+ahewar.org | magazines | magazine | news |  | الحوار المتمدن | Ahewar
+alwaraq.net | portals | portal | literature |  | الوراق | Alwaraq
+manalaa.net | blogs | blog | news,foss | eg | دلو منال وعلاء | Manalaa
+jolug.org | user-groups | community | foss | jo | مجموعة مستخدمي لينكس الأردنية | JoLUG
+ojuba.org | linux-distros | linux-distro | foss,arabization |  | أعجوبة | Ojuba
+shamela.ws | software | software | religion,education |  | المكتبة الشاملة | Al Maktaba Al Shamela
