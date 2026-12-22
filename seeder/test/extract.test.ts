@@ -36,6 +36,20 @@ describe("decodeHtml", () => {
     expect(out.html).toContain("شبكة سوالف");
   });
 
+  it("reads utf-8 pages that wrongly declare windows-1256 as utf-8", () => {
+    const html = '<meta http-equiv="Content-Type" content="text/html; charset=windows-1256"><title>إيلاف</title><p>في مراجعة سريعة لأحداث عام 2004</p>';
+    const out = decodeHtml(Buffer.from(html, "utf-8"), "text/html; charset=windows-1256");
+    expect(out.charset).toBe("utf-8");
+    expect(out.html).toContain("في مراجعة سريعة لأحداث عام 2004");
+  });
+
+  it("keeps real windows-1256 pages that declare windows-1256", () => {
+    const html = '<meta charset="windows-1256"><title>منتديات المصريين</title><p>أهلا بكم في المنتدى</p>';
+    const out = decodeHtml(iconv.encode(html, "windows-1256"), null);
+    expect(out.charset).toBe("windows-1256");
+    expect(out.html).toContain("أهلا بكم في المنتدى");
+  });
+
   it("keeps real Western pages that declare a Western charset", () => {
     const html = '<meta charset="iso-8859-1"><title>Société générale</title><p>Le café était fermé à côté de l\'église, déjà très âgée.</p>';
     const out = decodeHtml(iconv.encode(html, "windows-1252"), null);

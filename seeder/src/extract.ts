@@ -25,6 +25,7 @@ export function detectCharset(buf: Buffer, contentType: string | null): string {
     head.match(/<meta[^>]+content=["'][^"']*charset=([\w-]+)/i)?.[1]?.toLowerCase();
   for (const c of [fromMeta, fromHeader]) {
     const known = c ? CHARSET_ALIASES[c] : undefined;
+    if (known && known !== "utf-8" && hasUtf8Multibyte(buf) && looksUtf8(buf)) return "utf-8";
     if (known === "windows-1252" && looksArabicBytes(buf)) return "windows-1256";
     if (known) return known;
   }
@@ -39,9 +40,20 @@ function looksArabicBytes(buf: Buffer): boolean {
   return high >= 6 && inRuns / high >= 0.6;
 }
 
+function hasUtf8Multibyte(buf: Buffer): boolean {
+  return /[\xC2-\xF4][\x80-\xBF]/.test(buf.subarray(0, 65536).toString("latin1"));
+}
+
 function looksUtf8(buf: Buffer): boolean {
+  let head = buf.subarray(0, 65536);
+  if (buf.length > head.length) {
+    let cut = head.length;
+    while (cut > head.length - 4 && (head[cut - 1] & 0xc0) === 0x80) cut--;
+    if (cut > 0 && head[cut - 1] >= 0xc0) cut--;
+    head = head.subarray(0, cut);
+  }
   try {
-    new TextDecoder("utf-8", { fatal: true }).decode(buf.subarray(0, 65536));
+    new TextDecoder("utf-8", { fatal: true }).decode(head);
     return true;
   } catch {
     return false;
