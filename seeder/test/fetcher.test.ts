@@ -10,11 +10,25 @@ let server: Server;
 let base = "";
 let dir = "";
 const seen: IncomingHttpHeaders[] = [];
+const hits: Record<string, number> = {};
 
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), "atlal-fetcher-"));
   server = createServer((req, res) => {
     seen.push(req.headers);
+    hits[req.url ?? ""] = (hits[req.url ?? ""] ?? 0) + 1;
+    if (req.url?.startsWith("/broken")) {
+      res.writeHead(503);
+      return res.end("no");
+    }
+    if (req.url === "/flaky.gif") {
+      res.writeHead(hits[req.url] === 1 ? 503 : 200, { "content-type": "image/gif" });
+      return res.end("GIF");
+    }
+    if (req.url === "/busy.gif") {
+      res.writeHead(429);
+      return res.end("too many");
+    }
     const packed: Record<string, [string, (b: Buffer) => Buffer]> = { "/gzip": ["gzip", gzipSync], "/deflate": ["deflate", deflateSync], "/br": ["br", brotliCompressSync] };
     if (req.url && packed[req.url]) {
       const [enc, pack] = packed[req.url];
@@ -76,5 +90,39 @@ describe("Fetcher", () => {
       const r = await httpGet(`${base}${path}`, "atlal-test/1");
       expect(r.body.toString("utf8")).toBe("<p>مضغوط</p>");
     }
+  });
+  it("gives up on a broken image after two tries without holding up other requests", async () => {
+    const f = new Fetcher(dir, { ...quick, baseMs: 60_000, maxMs: 60_000, patienceMs: 600_000 }, "atlal-test/1");
+    const started = Date.now();
+    expect((await f.get(`${base}/broken.gif`, "asset")).status).toBe(503);
+    expect(hits["/broken.gif"]).toBe(2);
+    expect((await f.get(`${base}/page?after`)).status).toBe(200);
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+  it("does not ask again for an image it already gave up on", async () => {
+    const f = new Fetcher(dir, quick, "atlal-test/1");
+    await f.get(`${base}/broken2.gif`, "asset");
+    expect((await f.get(`${base}/broken2.gif`, "asset")).status).toBe(503);
+    expect(hits["/broken2.gif"]).toBe(2);
+  });
+  it("recovers an image that fails once", async () => {
+    const f = new Fetcher(dir, quick, "atlal-test/1");
+    expect((await f.get(`${base}/flaky.gif`, "asset")).status).toBe(200);
+  });
+  it("rests once when many images in a row fail, since the archive itself may be down", async () => {
+    const f = new Fetcher(dir, { ...quick, baseMs: 150 }, "atlal-test/1");
+    const started = Date.now();
+    for (let i = 0; i < 5; i++) await f.get(`${base}/broken-row-${i}.gif`, "asset");
+    await f.get(`${base}/page?rested`);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(145);
+  });
+  it("still stops for too many requests, even on an image", async () => {
+    const f = new Fetcher(dir, quick, "atlal-test/1");
+    await expect(f.get(`${base}/busy.gif`, "asset")).rejects.toThrow(/rate limiting/);
+  });
+  it("still waits patiently for a page", async () => {
+    const f = new Fetcher(dir, quick, "atlal-test/1");
+    expect((await f.get(`${base}/broken-page`)).status).toBe(503);
+    expect(hits["/broken-page"]).toBeGreaterThan(2);
   });
 });

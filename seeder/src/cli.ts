@@ -5,12 +5,13 @@ import { existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { domainOf, SCOPE_END_YEAR } from "@atlal/shared";
-import { Fetcher, RateLimited, pickSnapshots, shotPlan, type Capture } from "./wayback.ts";
+import { Fetcher, RateLimited, pickSnapshots, shotPlan, type Capture, type Snapshot } from "./wayback.ts";
 import { decodeHtml, extract, cleanTitle, hasArabic, guessPlacement } from "./extract.ts";
 import { openBrowser, capture } from "./shots.ts";
 import { PACE, type Pace } from "./pace.ts";
 import { collectArchive, collectWikipedia, type Target, type Item } from "./collect.ts";
 import { draftYears } from "./dossier.ts";
+import { needsShots, takeShots, type Progress } from "./steps.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = join(ROOT, "out");
@@ -30,13 +31,14 @@ type Line = {
   name_latin?: string;
 };
 
-type State = Record<string, { at: string; result: string; id?: number; slug?: string; first?: number; last?: number; pages?: boolean }>;
+type State = Record<string, Progress>;
 
 const HELP = `أطلال seeder
 
 Usage:
   pnpm seed run <list.txt> [options]     seed every domain in the list
-  pnpm seed enrich [options]             add screenshots to drafts made with --no-pages
+  pnpm seed enrich [options]             add missing screenshots to unfinished drafts, such as
+                                         those made with --no-pages or cut off by a crash
   pnpm seed dossier [options]            collect evidence for every entry (about pages,
                                          founding and copyright years, Wikipedia) and
                                          send it to the site for review
@@ -126,19 +128,28 @@ async function run(listPath: string, opts: { api: string; token: string; maxSnap
   const state = await loadState();
   const fetcher = new Fetcher(join(ROOT, ".cache"), opts.pace);
   const known = new Set([...Object.keys(state), ...lines.map((l) => l.domain)]);
-  let browser: Awaited<ReturnType<typeof openBrowser>> | null = null;
+  const keeper = new BrowserKeeper();
   const summary: Record<string, number> = {};
   const bump = (k: string) => (summary[k] = (summary[k] ?? 0) + 1);
 
   try {
     for (const [i, line] of lines.entries()) {
       const tag = `[${i + 1}/${lines.length}] ${line.domain}`;
-      if (state[line.domain] && !opts.redo) {
+      const before = state[line.domain];
+      const unfinished = !opts.redo && !opts.dryRun && opts.pages && opts.shots > 0 && needsShots(before);
+      if (before && !opts.redo && !unfinished) {
         console.log(`${tag}: already done (${state[line.domain].result})`);
         bump("skipped");
         continue;
       }
       try {
+        if (unfinished) {
+          console.log(`${tag}: draft exists, finishing its screenshots`);
+          const n = await finishDraft(line.domain, before, keeper, fetcher, opts, known, () => saveState(state));
+          console.log(`  ${n} screenshots added: ${opts.api}/admin/e/${before.id}`);
+          bump("finished");
+          continue;
+        }
         if (!opts.dryRun) {
           const ex = await api(opts.api, opts.token, `/api/seed/exists?domain=${encodeURIComponent(line.domain)}`, {});
           if (ex.status === 401) throw new Error("token rejected by the site");
@@ -211,13 +222,13 @@ async function run(listPath: string, opts: { api: string; token: string; maxSnap
         if (created.status !== 200 || !created.body.id) throw new Error(`site refused the entry: ${created.status} ${JSON.stringify(created.body)}`);
         const id = created.body.id as number;
 
-        if (opts.pages && opts.shots > 0) {
-          browser ??= await openBrowser();
-          await uploadShots(browser, fetcher, opts, id, caps);
-        }
-        state[line.domain] = { at: new Date().toISOString(), result: "created", id, slug: created.body.slug as string, first, last, pages: opts.pages && opts.shots > 0 };
-        bump("created");
+        const entry = { at: new Date().toISOString(), result: "created", id, slug: created.body.slug as string, first, last, pages: false } as Progress & { id: number };
+        if (opts.pages) entry.shots = [];
+        state[line.domain] = entry;
+        await saveState(state);
         console.log(`  draft created: ${opts.api}/admin/e/${id}`);
+        if (opts.pages && opts.shots > 0) await uploadShots(keeper, fetcher, opts, entry, caps, () => saveState(state));
+        bump("created");
       } catch (err) {
         if (err instanceof RateLimited) {
           console.error(`\n${tag}: stopped. ${err.message}.`);
@@ -232,55 +243,80 @@ async function run(listPath: string, opts: { api: string; token: string; maxSnap
       }
     }
   } finally {
-    await browser?.close();
+    await keeper.close();
   }
   console.log("\nSummary:", Object.entries(summary).map(([k, v]) => `${k} ${v}`).join(", ") || "nothing to do");
 }
 
-async function uploadShots(
-  browser: Awaited<ReturnType<typeof openBrowser>>,
-  fetcher: Fetcher,
-  opts: { api: string; token: string; shots: number },
-  id: number,
-  caps: Capture[]
-) {
-  let n = 0;
-  for (const s of shotPlan(caps, opts.shots)) {
-    if (n >= opts.shots) break;
-    const shot = await capture(browser, s.frame, fetcher);
-    if (!shot) continue;
-    const q = new URLSearchParams({ entry: String(id), year: s.captured_at.slice(0, 4), source: s.url, w: String(shot.width), h: String(shot.height) });
-    const up = await api(opts.api, opts.token, `/api/seed/screenshot?${q}`, { method: "POST", headers: { "content-type": "image/webp" }, body: new Uint8Array(shot.webp) });
-    if (up.status === 200) n++;
-    else console.warn(`  screenshot upload failed: ${up.status}`);
+type ShotOpts = { api: string; token: string; shots: number };
+
+class BrowserKeeper {
+  private browser: Awaited<ReturnType<typeof openBrowser>> | null = null;
+  async get() {
+    if (!this.browser?.isConnected()) this.browser = await openBrowser();
+    return this.browser;
   }
+  async close() {
+    await this.browser?.close().catch(() => undefined);
+  }
+}
+
+async function shootWithRestart(keeper: BrowserKeeper, url: string, fetcher: Fetcher) {
+  const browser = await keeper.get();
+  try {
+    return await capture(browser, url, fetcher);
+  } catch (err) {
+    if (err instanceof RateLimited || browser.isConnected()) throw err;
+    console.warn("  the browser closed unexpectedly, opening it again");
+    return await capture(await keeper.get(), url, fetcher);
+  }
+}
+
+async function uploadShots(keeper: BrowserKeeper, fetcher: Fetcher, opts: ShotOpts, entry: Progress & { id: number }, caps: Capture[], save: () => Promise<void>) {
+  const shoot = async (s: Snapshot) => {
+    const shot = await shootWithRestart(keeper, s.frame, fetcher);
+    if (!shot) return false;
+    const q = new URLSearchParams({ entry: String(entry.id), year: s.captured_at.slice(0, 4), source: s.url, w: String(shot.width), h: String(shot.height) });
+    const up = await api(opts.api, opts.token, `/api/seed/screenshot?${q}`, { method: "POST", headers: { "content-type": "image/webp" }, body: new Uint8Array(shot.webp) });
+    if (up.status === 200) return true;
+    if (up.status === 401 || up.status === 404 || up.status >= 500) throw new Error(`screenshot upload failed: ${up.status}`);
+    console.warn(`  screenshot upload failed: ${up.status}`);
+    return false;
+  };
+  return takeShots(shotPlan(caps, opts.shots), opts.shots, entry, shoot, save);
+}
+
+async function finishDraft(domain: string, entry: Progress & { id: number }, keeper: BrowserKeeper, fetcher: Fetcher, opts: ShotOpts & { maxSnapshots: number }, known: Set<string>, save: () => Promise<void>) {
+  const caps = await fetcher.captures(domain);
+  const snaps = pickSnapshots(caps, opts.maxSnapshots);
+  if (snaps.length > 0 && !entry.shots) {
+    const rep = snaps[Math.min(snaps.length - 1, Math.floor(snaps.length / 3))];
+    const raw = await fetcher.get(rep.raw);
+    if (raw.status === 200) {
+      const decoded = decodeHtml(raw.body, raw.contentType);
+      const info = extract(decoded.html, domain, decoded.charset);
+      await recordCandidates(domain, info.outbound, known);
+      info.outbound.forEach((d) => known.add(d));
+    }
+  }
+  const n = await uploadShots(keeper, fetcher, opts, entry, caps, save);
+  entry.at = new Date().toISOString();
   return n;
 }
 
 async function enrich(opts: { api: string; token: string; maxSnapshots: number; shots: number; pace: Pace }) {
   const state = await loadState();
-  const todo = Object.entries(state).filter(([, v]) => v.result === "created" && v.pages === false && v.id);
+  const todo = Object.entries(state).filter(([, v]) => needsShots(v));
   if (todo.length === 0) return console.log("Nothing to enrich.");
   const fetcher = new Fetcher(join(ROOT, ".cache"), opts.pace);
   const known = new Set(Object.keys(state));
-  const browser = await openBrowser();
+  const keeper = new BrowserKeeper();
   try {
     for (const [i, [domain, entry]] of todo.entries()) {
       const tag = `[${i + 1}/${todo.length}] ${domain}`;
+      if (!needsShots(entry)) continue;
       try {
-        const caps = await fetcher.captures(domain);
-        const snaps = pickSnapshots(caps, opts.maxSnapshots);
-        if (snaps.length === 0) continue;
-        const rep = snaps[Math.min(snaps.length - 1, Math.floor(snaps.length / 3))];
-        const raw = await fetcher.get(rep.raw);
-        if (raw.status === 200) {
-          const decoded = decodeHtml(raw.body, raw.contentType);
-          const info = extract(decoded.html, domain, decoded.charset);
-          await recordCandidates(domain, info.outbound, known);
-          info.outbound.forEach((d) => known.add(d));
-        }
-        const n = await uploadShots(browser, fetcher, opts, entry.id!, caps);
-        state[domain] = { ...entry, pages: true, at: new Date().toISOString() };
+        const n = await finishDraft(domain, entry, keeper, fetcher, opts, known, () => saveState(state));
         console.log(`${tag}: ${n} screenshots added`);
       } catch (err) {
         if (err instanceof RateLimited) {
@@ -293,7 +329,7 @@ async function enrich(opts: { api: string; token: string; maxSnapshots: number; 
       }
     }
   } finally {
-    await browser.close();
+    await keeper.close();
   }
 }
 

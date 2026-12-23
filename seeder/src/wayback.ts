@@ -126,6 +126,9 @@ export class RateLimited extends Error {
   }
 }
 
+const ASSET_TRIES = 2;
+const ASSET_ROW = 5;
+
 export type Fetched = { status: number; contentType: string | null; body: Buffer };
 
 export class Fetcher {
@@ -133,6 +136,8 @@ export class Fetcher {
   private pace: Pace;
   private throttle = new Throttle();
   private ua: string;
+  private gaveUp = new Map<string, Fetched>();
+  private failedRow = 0;
   constructor(cacheDir: string, pace: Pace = PACE.normal, ua: string = UA) {
     this.cacheDir = cacheDir;
     this.pace = pace;
@@ -151,6 +156,8 @@ export class Fetcher {
       const meta = JSON.parse(await readFile(metaPath, "utf8"));
       return { ...meta, body: await readFile(bodyPath) };
     } catch {}
+    const lost = this.gaveUp.get(url);
+    if (lost) return lost;
     const started = Date.now();
     const gap = kind === "page" ? this.pace.pageGapMs : this.pace.assetGapMs;
     let attempt = 0;
@@ -160,11 +167,19 @@ export class Fetcher {
       try {
         res = await this.throttle.run(gap, () => httpGet(url, this.ua));
       } catch (err) {
+        if (kind === "asset") {
+          if (++netErrors < ASSET_TRIES) continue;
+          return this.giveUp(url, { status: 504, contentType: null, body: Buffer.alloc(0) });
+        }
         if (++netErrors > 4) throw err;
         const ms = 5000 * 2 ** netErrors;
         console.warn(`  network error (${(err as Error).message}), retrying in ${ms / 1000}s`);
         await new Promise((r) => setTimeout(r, ms));
         continue;
+      }
+      if (kind === "asset" && res.status >= 500) {
+        if (++attempt < ASSET_TRIES) continue;
+        return this.giveUp(url, { status: res.status, contentType: res.contentType, body: res.body });
       }
       if (res.status === 429 || res.status >= 500) {
         attempt++;
@@ -177,6 +192,7 @@ export class Fetcher {
         this.throttle.coolDown(ms);
         continue;
       }
+      this.failedRow = 0;
       const out = { status: res.status, contentType: res.contentType };
       if ((res.status >= 200 && res.status < 400) || res.status === 404) {
         await mkdir(this.cacheDir, { recursive: true });
@@ -185,6 +201,17 @@ export class Fetcher {
       }
       return { ...out, body: res.body };
     }
+  }
+
+  private giveUp(url: string, res: Fetched): Fetched {
+    console.warn(`  skipped a broken image or file (${res.status}): ${url.slice(0, 110)}`);
+    this.gaveUp.set(url, res);
+    if (++this.failedRow >= ASSET_ROW) {
+      this.failedRow = 0;
+      console.warn(`  ${ASSET_ROW} files failed in a row, resting for ${Math.round(this.pace.baseMs / 1000)}s`);
+      this.throttle.coolDown(this.pace.baseMs);
+    }
+    return res;
   }
 
   async captures(domain: string): Promise<Capture[]> {

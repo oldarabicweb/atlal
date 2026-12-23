@@ -52,10 +52,10 @@ export async function capture(browser: Browser, url: string, fetcher: Fetcher): 
     if (stats.channels.every((c) => c.stdev < 2)) return null;
     return { webp: data, width: info.width, height: info.height };
   } catch (err) {
-    if (err instanceof RateLimited) throw err;
+    if (err instanceof RateLimited || !browser.isConnected()) throw err;
     console.warn(`  screenshot failed: ${(err as Error).message}`);
     return null;
   } finally {
-    await ctx.close();
+    await ctx.close().catch(() => undefined);
   }
 }
