@@ -13,7 +13,7 @@ export async function openBrowser(): Promise<Browser> {
   const { chromium } = await import("playwright-core");
   const executablePath = CANDIDATES.find((p) => p && existsSync(p));
   if (!executablePath) throw new Error("No Chromium found. Set CHROMIUM_PATH.");
-  return chromium.launch({ executablePath, headless: true, args: ["--disable-gpu", "--mute-audio"] });
+  return chromium.launch({ executablePath, headless: true, handleSIGTERM: false, handleSIGINT: false, handleSIGHUP: false, args: ["--disable-gpu", "--mute-audio"] });
 }
 
 export async function capture(browser: Browser, url: string, fetcher: Fetcher): Promise<{ webp: Buffer; width: number; height: number } | null> {

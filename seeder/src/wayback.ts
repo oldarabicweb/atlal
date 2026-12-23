@@ -167,6 +167,13 @@ export class Fetcher {
       try {
         res = await this.throttle.run(gap, () => httpGet(url, this.ua));
       } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "ECONNREFUSED") {
+          const ms = backoffMs(++attempt, 0, this.pace);
+          if (Date.now() - started + ms > this.pace.patienceMs) throw new RateLimited(url);
+          console.warn(`  the archive refuses connections, pausing all requests for ${Math.round(ms / 1000)}s`);
+          this.throttle.coolDown(ms);
+          continue;
+        }
         if (kind === "asset") {
           if (++netErrors < ASSET_TRIES) continue;
           return this.giveUp(url, { status: 504, contentType: null, body: Buffer.alloc(0) });

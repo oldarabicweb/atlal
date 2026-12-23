@@ -1,8 +1,9 @@
 export type Pace = { pageGapMs: number; assetGapMs: number; baseMs: number; maxMs: number; patienceMs: number };
 
-export const PACE: Record<"normal" | "slow", Pace> = {
+export const PACE: Record<"normal" | "slow" | "discover", Pace> = {
   normal: { pageGapMs: 6_000, assetGapMs: 1_000, baseMs: 15_000, maxMs: 240_000, patienceMs: 8 * 60_000 },
   slow: { pageGapMs: 20_000, assetGapMs: 4_000, baseMs: 60_000, maxMs: 30 * 60_000, patienceMs: 3 * 60 * 60_000 },
+  discover: { pageGapMs: 8_000, assetGapMs: 2_000, baseMs: 15_000, maxMs: 120_000, patienceMs: 3 * 60_000 },
 };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

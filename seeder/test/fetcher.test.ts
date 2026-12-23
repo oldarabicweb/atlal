@@ -120,6 +120,10 @@ describe("Fetcher", () => {
     const f = new Fetcher(dir, quick, "atlal-test/1");
     await expect(f.get(`${base}/busy.gif`, "asset")).rejects.toThrow(/rate limiting/);
   });
+  it("treats refused connections as a block, not as a broken image", async () => {
+    const f = new Fetcher(dir, quick, "atlal-test/1");
+    await expect(f.get("http://127.0.0.1:1/logo.gif", "asset")).rejects.toThrow(/rate limiting/);
+  });
   it("still waits patiently for a page", async () => {
     const f = new Fetcher(dir, quick, "atlal-test/1");
     expect((await f.get(`${base}/broken-page`)).status).toBe(503);

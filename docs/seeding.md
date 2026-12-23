@@ -6,8 +6,11 @@
 cd seeder
 pnpm seed run lists/01-eglug-and-arabization.txt
 pnpm seed run lists/01-eglug-and-arabization.txt --dry-run
-pnpm seed candidates --min 2
-pnpm seed export-candidates lists/03-candidates.txt --min 2
+pnpm seed discover
+pnpm seed discover lists/directories.txt
+pnpm seed rank --max 200
+pnpm seed candidates
+pnpm seed export-candidates lists/04-candidates.txt
 ```
 
 كل سطر في القائمة على هذا الشكل، والنطاق وحده إلزامي:
@@ -17,6 +20,8 @@ domain | subsection | type | fields | countries | الاسم العربي | Lati
 ```
 
 إن كان الأرشيف يحد الطلبات فشغل البذر بالخيار `--no-pages` ليكتفي بالتواريخ والروابط، ثم أكمل اللقطات لاحقا بالأمر `pnpm seed enrich`. وللتشغيل الطويل، طوال الليل مثلا، يبطئ الخيار `--slow` الطلبات ويصبر على الأرشيف حتى ثلاث ساعات قبل أن يتوقف. أما `pnpm seed dossier` فيجمع الأدلة لكل مدخل: صفحات التعريف وسنوات التأسيس وحقوق النشر وويكيبيديا، ويرسلها إلى الموقع لتراجع قبل أن تعدل أي تاريخ. وقائمة الأوامر والخيارات كاملة في `pnpm seed --help`.
+
+ولإيجاد مواقع جديدة يقرأ الأمر `pnpm seed discover` الصفحات الرئيسية وصفحات الروابط والأدلة القديمة لكل موقع جمع من قبل، ويقرأ `pnpm seed discover lists/directories.txt` أدلة المواقع المذكورة في القائمة. ثم يفحص `pnpm seed rank` ما وجد، فيستبعد الخدمات العالمية والإعلانات وما ظهر في ٢٠١٢ أو بعده وما ليس عربيا، ويرتب الباقي بعدد المواقع التي تشير إليه وبقدمه. ويكتب `export-candidates` النتيجة قائمة جاهزة، راجعها قبل بذرها. ولا يعمل أمران يتصلان بالأرشيف في وقت واحد، لأن الأرشيف يحجب من يكثر الطلبات.
 
 يحفظ التقدم في `seeder/out/state.json`، فيمكن إيقاف التشغيل واستئنافه من حيث توقف، وتخزن ردود الأرشيف في `seeder/.cache/`. الطلبات متباعدة، وتعاد عند الفشل بانتظار متزايد، رفقا بأرشيف الإنترنت.
 
