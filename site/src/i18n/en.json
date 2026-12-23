@@ -325,6 +325,7 @@
   "me.favorites.title": "My favorites",
   "me.favorites.empty": "You have not added anything to your favorites yet. Press “Add to favorites” under any entry to find it here.",
   "me.favorites.remove": "Remove",
+  "entry.other_names": "Also known as",
   "entry.years": "Active years",
   "entry.url": "Original address",
   "entry.archive": "Archive",

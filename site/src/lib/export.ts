@@ -5,7 +5,7 @@ export const EXPORT_KEY = "exports/atlal-open-data.json";
 export async function buildExport(DB: D1Database) {
   const [entries, texts, terms, entryTerms, urls, archive, shots, relations, sources, memories, sections, subsections] = await DB.batch([
     DB.prepare(
-      `SELECT id, slug, subsection_id, type_id, name_ar, name_latin, start_year, start_approx, end_year, end_approx, still_active, status, rev, published_at, updated_at
+      `SELECT id, slug, subsection_id, type_id, name_ar, name_latin, other_names, start_year, start_approx, end_year, end_approx, still_active, status, rev, published_at, updated_at
        FROM entries WHERE state = 'published' ORDER BY id`
     ),
     DB.prepare("SELECT t.entry_id, t.lang, t.name, t.summary, t.story_md, t.source_rev FROM entry_texts t JOIN entries e ON e.id = t.entry_id WHERE e.state = 'published'"),
@@ -51,8 +51,9 @@ export async function buildExport(DB: D1Database) {
     subsections: subsections.results,
     terms: terms.results,
     relations: relations.results,
-    entries: (entries.results as { id: number }[]).map((e) => ({
+    entries: (entries.results as { id: number; other_names: string }[]).map((e) => ({
       ...e,
+      other_names: e.other_names ? e.other_names.split("\n") : [],
       texts: gTexts.get(e.id) ?? [],
       term_ids: (gTerms.get(e.id) ?? []).map((t) => (t as { term_id: number }).term_id),
       urls: (gUrls.get(e.id) ?? []).map((u) => (u as { url: string }).url),

@@ -1,11 +1,11 @@
 import { env } from "cloudflare:workers";
-import { linkKey, WIKILINK, type Linkable, type WikiTarget } from "./wikilinks";
+import { entryNames, linkKey, WIKILINK, type Linkable, type Named, type WikiTarget } from "./wikilinks";
 import { years } from "./format";
 import type { Lang } from "./lang";
 
 const db = () => env.DB;
 
-type IndexRow = { id: number; slug: string; name_ar: string; name_latin: string; name_en: string | null };
+type IndexRow = { id: number; slug: string; name_ar: string; name_latin: string; name_en: string | null; other_names: string };
 let memo: { at: number; rows: IndexRow[] } | null = null;
 const MEMO_MS = 60_000;
 
@@ -13,7 +13,7 @@ async function linkIndex(): Promise<IndexRow[]> {
   if (memo && Date.now() - memo.at < MEMO_MS) return memo.rows;
   const r = await db()
     .prepare(
-      "SELECT e.id, e.slug, e.name_ar, e.name_latin, (SELECT x.name FROM entry_texts x WHERE x.entry_id = e.id AND x.lang = 'en') AS name_en FROM entries e WHERE e.state = 'published' ORDER BY e.id"
+      "SELECT e.id, e.slug, e.name_ar, e.name_latin, e.other_names, (SELECT x.name FROM entry_texts x WHERE x.entry_id = e.id AND x.lang = 'en') AS name_en FROM entries e WHERE e.state = 'published' ORDER BY e.id"
     )
     .all<IndexRow>();
   memo = { at: Date.now(), rows: r.results };
@@ -22,9 +22,10 @@ async function linkIndex(): Promise<IndexRow[]> {
 
 function keyMap(rows: IndexRow[]): Map<string, IndexRow> {
   const m = new Map<string, IndexRow>();
-  for (const r of rows)
-    for (const k of [r.slug, r.name_ar, r.name_latin, r.name_en ?? ""].map(linkKey))
-      if (k && !m.has(k)) m.set(k, r);
+  for (const pass of [false, true])
+    for (const r of rows)
+      for (const k of (pass ? entryNames(r) : entryNames({ ...r, other_names: "" })).map(linkKey))
+        if (k && !m.has(k)) m.set(k, r);
   return m;
 }
 
@@ -96,8 +97,8 @@ export async function syncLinks(kind: "entry" | "post", id: number, mds: string[
 
 export type Backlink = { kind: "entry" | "post"; slug: string; name: string };
 
-export async function backlinks(e: { id: number; slug: string; name_ar: string; name_latin: string; name_en?: string | null }, lang: Lang): Promise<Backlink[]> {
-  const keys = [...new Set([e.slug, e.name_ar, e.name_latin, e.name_en ?? ""].map(linkKey).filter(Boolean))];
+export async function backlinks(e: Named & { id: number }, lang: Lang): Promise<Backlink[]> {
+  const keys = [...new Set(entryNames(e).map(linkKey).filter(Boolean))];
   if (!keys.length) return [];
   const q = keys.map(() => "?").join(",");
   const r = await db()
@@ -135,10 +136,10 @@ export async function wantedEntries(limit = 30): Promise<Wanted[]> {
 export async function linkables(): Promise<Linkable[]> {
   const r = await db()
     .prepare(
-      "SELECT e.slug, e.name_ar, e.name_latin, (SELECT x.name FROM entry_texts x WHERE x.entry_id = e.id AND x.lang = 'en') AS name_en FROM entries e WHERE e.state IN ('published', 'draft') ORDER BY e.state DESC, e.id"
+      "SELECT e.slug, e.name_ar, e.name_latin, e.other_names, (SELECT x.name FROM entry_texts x WHERE x.entry_id = e.id AND x.lang = 'en') AS name_en FROM entries e WHERE e.state IN ('published', 'draft') ORDER BY e.state DESC, e.id"
     )
-    .all<{ slug: string; name_ar: string; name_latin: string; name_en: string | null }>();
-  return r.results.map((x) => ({ slug: x.slug, names: [x.name_ar, x.name_latin, x.name_en ?? ""].filter(Boolean) }));
+    .all<Named>();
+  return r.results.map((x) => ({ slug: x.slug, names: entryNames(x).slice(1) }));
 }
 
 export function forgetLinkIndex() {

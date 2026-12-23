@@ -1,0 +1,1 @@
+ALTER TABLE entries ADD COLUMN other_names TEXT NOT NULL DEFAULT '';

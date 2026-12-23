@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { linkKey, linkKeys, findMentions, linkMentions } from "../src/lib/wikilinks";
+import { linkKey, linkKeys, findMentions, linkMentions, parseOtherNames, entryNames } from "../src/lib/wikilinks";
 import { renderMarkdown } from "../src/lib/markdown";
 
 const targets: Record<string, { slug: string; name: string; years: string; summary: string }> = {
@@ -111,5 +111,32 @@ describe("linkMentions", () => {
   it("links only the first mention of each and keeps the prefix letter outside", () => {
     const md = "ومكتوب كان كبيرا. مكتوب مرة أخرى.";
     expect(linkMentions(md, [{ slug: "maktoob", text: "مكتوب" }])).toBe("و[[maktoob|مكتوب]] كان كبيرا. مكتوب مرة أخرى.");
+  });
+});
+
+describe("parseOtherNames", () => {
+  it("reads one name a line or names split by commas", () => {
+    expect(parseOtherNames("مكتوب\nMaktoob.com، عربي\n, Araby", [])).toEqual(["مكتوب", "Maktoob.com", "عربي", "Araby"]);
+  });
+
+  it("drops repeats, spelling variants and the entry's own names", () => {
+    expect(parseOtherNames("أطلال\nاطلال\nAtlal\n  مكتوب  \nمكتوب", ["أطلال", "atlal"])).toEqual(["مكتوب"]);
+  });
+
+  it("tidies spaces and drops names too short or too long", () => {
+    expect(parseOtherNames("بريد   مكتوب\nا\n" + "ب".repeat(121), [])).toEqual(["بريد مكتوب"]);
+  });
+
+  it("keeps at most twelve names", () => {
+    const many = Array.from({ length: 20 }, (_, i) => `name ${i}`).join("\n");
+    expect(parseOtherNames(many, [])).toHaveLength(12);
+  });
+});
+
+describe("entryNames", () => {
+  it("lists every name an entry answers to, other names included", () => {
+    expect(entryNames({ slug: "maktoob", name_ar: "مكتوب", name_latin: "Maktoob", name_en: null, other_names: "بريد مكتوب\nMaktoob Mail" })).toEqual([
+      "maktoob", "مكتوب", "Maktoob", "بريد مكتوب", "Maktoob Mail",
+    ]);
   });
 });

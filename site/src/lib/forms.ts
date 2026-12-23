@@ -1,4 +1,5 @@
 import type { EntryInput, EntryFull } from "./db";
+import { parseOtherNames } from "./wikilinks";
 
 export const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 export const int = (f: FormData, k: string) => {
@@ -31,6 +32,7 @@ export function parseEntryForm(f: FormData): EntryInput {
   return {
     name_ar: str(f, "name_ar"),
     name_latin: str(f, "name_latin"),
+    other_names: parseOtherNames(str(f, "other_names"), [str(f, "name_ar"), str(f, "name_latin"), str(f, "slug")]),
     slug: str(f, "slug"),
     subsection_id: sub,
     type_id: type,

@@ -32,6 +32,7 @@ export type EntryRow = {
   type_id: number | null;
   name_ar: string;
   name_latin: string;
+  other_names: string;
   start_year: number | null;
   start_approx: number;
   end_year: number | null;
@@ -68,6 +69,7 @@ export type EntryFull = EntryRow & {
 export type EntryInput = {
   name_ar: string;
   name_latin?: string;
+  other_names?: string[];
   slug?: string;
   subsection_id?: number | null;
   type_id?: number | null;
@@ -399,17 +401,17 @@ export async function saveEntry(input: EntryInput, opts: { id?: number; userId?:
   if (id) {
     await db()
       .prepare(
-        `UPDATE entries SET slug=?, subsection_id=?, type_id=?, name_ar=?, name_latin=?, start_year=?, start_approx=?, end_year=?, end_approx=?, still_active=?, status=?, updated_at=? WHERE id=?`
+        `UPDATE entries SET slug=?, subsection_id=?, type_id=?, name_ar=?, name_latin=?, start_year=?, start_approx=?, end_year=?, end_approx=?, still_active=?, status=?, updated_at=?, other_names=COALESCE(?, other_names) WHERE id=?`
       )
-      .bind(...vals, now, id)
+      .bind(...vals, now, input.other_names ? input.other_names.join("\n") : null, id)
       .run();
   } else {
     const r = await db()
       .prepare(
-        `INSERT INTO entries (slug, subsection_id, type_id, name_ar, name_latin, start_year, start_approx, end_year, end_approx, still_active, status, origin)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`
+        `INSERT INTO entries (slug, subsection_id, type_id, name_ar, name_latin, start_year, start_approx, end_year, end_approx, still_active, status, origin, other_names)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`
       )
-      .bind(...vals, opts.origin ?? "admin")
+      .bind(...vals, opts.origin ?? "admin", (input.other_names ?? []).join("\n"))
       .first<{ id: number }>();
     id = r!.id;
   }
@@ -466,6 +468,7 @@ export async function reindexEntry(id: number) {
   const parts = [
     e.name_ar,
     e.name_latin,
+    e.other_names,
     e.slug.replace(/-/g, " "),
     ...e.urls.map((u) => `${u.domain} ${u.domain.split(".")[0]}`),
     e.type?.name_ar ?? "",

@@ -85,3 +85,25 @@ export function linkMentions(md: string, mentions: Mention[]): string {
   }
   return out;
 }
+
+export const OTHER_NAMES_MAX = 12;
+
+export function parseOtherNames(text: string, main: string[]): string[] {
+  const seen = new Set(main.map(linkKey).filter(Boolean));
+  const out: string[] = [];
+  for (const raw of (text ?? "").split(/[\r\n,،]+/)) {
+    const name = raw.replace(/\s+/g, " ").trim();
+    const key = linkKey(name);
+    if (name.length < 2 || name.length > 120 || !key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(name);
+    if (out.length === OTHER_NAMES_MAX) break;
+  }
+  return out;
+}
+
+export type Named = { slug: string; name_ar: string; name_latin: string; name_en?: string | null; other_names?: string | null };
+
+export function entryNames(e: Named): string[] {
+  return [e.slug, e.name_ar, e.name_latin, e.name_en ?? "", ...(e.other_names ?? "").split("\n")].map((s) => s.trim()).filter(Boolean);
+}

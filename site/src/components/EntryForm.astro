@@ -26,6 +26,9 @@ const sections = [...new Set(subsections.map((s) => s.section_name))];
     <div><label>الاسم اللاتيني الأصلي (إن وجد)</label><input type="text" name="name_latin" value={e?.name_latin ?? ""} dir="ltr" /></div>
     <div><label>المعرف في الرابط (slug)</label><input type="text" name="slug" value={e?.slug ?? ""} dir="ltr" placeholder="يولد تلقائيا" /></div>
   </div>
+  <label>أسماء أخرى (اسم في كل سطر)</label>
+  <textarea name="other_names" dir="auto" style="min-height:60px">{e?.other_names ?? ""}</textarea>
+  <p class="t-desc" style="margin:2px 0 6px">أسماء عرف بها الموقع أيضا، أو كتابات أخرى لاسمه، مثل: بريد مكتوب، Maktoob.com. تجعل الروابط والبحث يصلون إلى هذا المدخل.</p>
   <div class="row">
     <div>
       <label>القسم</label>

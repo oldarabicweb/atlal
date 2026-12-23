@@ -100,8 +100,9 @@ const wiki: WikiContext = {
   missingTitle: t("wiki.missing"),
   self: e.slug,
 };
-const mentionedIn = e.state === "published" ? await backlinks({ id: e.id, slug: e.slug, name_ar: e.name_ar, name_latin: e.name_latin, name_en: enText?.name ?? null }, lang) : [];
+const mentionedIn = e.state === "published" ? await backlinks({ id: e.id, slug: e.slug, name_ar: e.name_ar, name_latin: e.name_latin, name_en: enText?.name ?? null, other_names: e.other_names }, lang) : [];
 const domains = e.urls.map((u) => u.domain);
+const otherNames = e.other_names ? e.other_names.split("\n").filter(Boolean) : [];
 const allSnaps = domains[0] ? `https://web.archive.org/web/*/${domains[0]}*` : null;
 ---
 <Base title={e.display.name} reading description={e.display.summary || undefined} crumbs={crumbs} noindex={e.state !== "published"}>
@@ -129,6 +130,7 @@ const allSnaps = domains[0] ? `https://web.archive.org/web/*/${domains[0]}*` : n
         {lang === "ar" && isLatinName(e.name_ar) && <div class="notice">{t("entry.needs_arabic")} <a href={formHref("edit")}>{t("entry.needs_arabic_link")}</a></div>}
         {e.display.translated && e.display.stale && <div class="notice">{t("entry.stale")} <a href={alternates(Astro.locals.path).ar}>{t("entry.see_original")}</a></div>}
         <dl class="facts">
+          {otherNames.length > 0 && <><dt>{t("entry.other_names")}</dt><dd>{otherNames.map((n, i) => <>{i > 0 && t("list.sep")}<bdi>{n}</bdi></>)}</dd></>}
           {e.type && <><dt>{t("entries.col.type")}</dt><dd><a href={link(`/browse/type/${e.type.slug}`)}>{pick(lang, e.type.name_ar, e.type.name_en)}</a></dd></>}
           {fields.length > 0 && <><dt>{t("filters.field")}</dt><dd>{fields.map((x) => <a href={link(`/browse/field/${x.slug}`)}>{pick(lang, x.name_ar, x.name_en)}</a>)}</dd></>}
           {countries.length > 0 && <><dt>{t("entries.col.country")}</dt><dd>{countries.map((x) => <a href={link(`/browse/country/${x.slug}`)}>{pick(lang, x.name_ar, x.name_en)}</a>)}</dd></>}
