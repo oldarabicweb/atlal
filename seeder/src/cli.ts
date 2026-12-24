@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { domainOf, SCOPE_END_YEAR } from "@atlal/shared";
-import { Fetcher, RateLimited, pickSnapshots, shotPlan, type Capture, type Snapshot } from "./wayback.ts";
+import { Fetcher, RateLimited, pickSnapshots, shotPlan, upTo, type Capture, type Snapshot } from "./wayback.ts";
 import { decodeHtml, extract, cleanTitle, hasArabic, guessPlacement } from "./extract.ts";
 import { betterName, checkSite, crawl, isNoise, judge, listLine, partOf, scoreOf, type Page, type Verdict } from "./discover.ts";
 import { openBrowser, capture } from "./shots.ts";
@@ -68,6 +68,8 @@ Options:
                      overnight): longer gaps between requests, and when the archive
                      says "too many requests" it pauses up to 30 minutes at a time
                      and keeps trying for up to 3 hours before stopping
+  --until YEAR       run and enrich: use only copies up to this year, for domains that
+                     changed hands later
   --redo             process domains (or, for dossier, entries) already done again
   --pages N          discover: pages to read per site (default 12, or 40 for a list)
   --max N            rank: how many new domains to check this time (default 200)
@@ -133,7 +135,7 @@ async function recordCandidates(from: string, domains: string[], known: Set<stri
   await appendFile(CANDIDATES, fresh.map((d) => `${d}\t${from}\n`).join(""));
 }
 
-async function run(listPath: string, opts: { api: string; token: string; maxSnapshots: number; shots: number; redo: boolean; dryRun: boolean; pages: boolean; pace: Pace }) {
+async function run(listPath: string, opts: { api: string; token: string; maxSnapshots: number; shots: number; redo: boolean; dryRun: boolean; pages: boolean; pace: Pace; until: number }) {
   const lines = (await readFile(listPath, "utf8")).split(/\r?\n/).map(parseLine).filter((l): l is Line => !!l);
   const state = await loadState();
   const fetcher = new Fetcher(join(ROOT, ".cache"), opts.pace);
@@ -171,7 +173,7 @@ async function run(listPath: string, opts: { api: string; token: string; maxSnap
           }
         }
 
-        const caps = await fetcher.captures(line.domain);
+        const caps = upTo(await fetcher.captures(line.domain), opts.until);
         if (caps.length === 0) {
           console.log(`${tag}: no captures in the Wayback Machine`);
           state[line.domain] = { at: new Date().toISOString(), result: "no-captures" };
@@ -296,8 +298,8 @@ async function uploadShots(keeper: BrowserKeeper, fetcher: Fetcher, opts: ShotOp
   return takeShots(shotPlan(caps, opts.shots), opts.shots, entry, shoot, save);
 }
 
-async function finishDraft(domain: string, entry: Progress & { id: number }, keeper: BrowserKeeper, fetcher: Fetcher, opts: ShotOpts & { maxSnapshots: number }, known: Set<string>, save: () => Promise<void>) {
-  const caps = await fetcher.captures(domain);
+async function finishDraft(domain: string, entry: Progress & { id: number }, keeper: BrowserKeeper, fetcher: Fetcher, opts: ShotOpts & { maxSnapshots: number; until: number }, known: Set<string>, save: () => Promise<void>) {
+  const caps = upTo(await fetcher.captures(domain), opts.until);
   const snaps = pickSnapshots(caps, opts.maxSnapshots);
   if (snaps.length > 0 && !entry.shots) {
     const rep = snaps[Math.min(snaps.length - 1, Math.floor(snaps.length / 3))];
@@ -314,7 +316,7 @@ async function finishDraft(domain: string, entry: Progress & { id: number }, kee
   return n;
 }
 
-async function enrich(opts: { api: string; token: string; maxSnapshots: number; shots: number; pace: Pace }) {
+async function enrich(opts: { api: string; token: string; maxSnapshots: number; shots: number; pace: Pace; until: number }) {
   const state = await loadState();
   const todo = Object.entries(state).filter(([, v]) => needsShots(v));
   if (todo.length === 0) return console.log("Nothing to enrich.");
@@ -573,12 +575,15 @@ async function main() {
       only: { type: "string" },
       pages: { type: "string" },
       max: { type: "string" },
+      until: { type: "string" },
       help: { type: "boolean", short: "h" },
     },
   });
   const [cmd, arg] = positionals;
   if (values.help || !cmd) return console.log(HELP);
   if (["run", "enrich", "dossier", "discover", "rank"].includes(cmd)) onlyOne();
+  const until = Number(values.until ?? 9999);
+  if (!Number.isInteger(until)) throw new Error("--until needs a year, such as 2011");
   if (cmd === "run") {
     if (!arg) return console.log(HELP);
     const dryRun = !!values["dry-run"];
@@ -592,6 +597,7 @@ async function main() {
       dryRun,
       pages: !values["no-pages"],
       pace: values.slow ? PACE.slow : PACE.normal,
+      until,
     });
   } else if (cmd === "enrich") {
     const apiBase = apiBaseOf(values.api);
@@ -601,6 +607,7 @@ async function main() {
       maxSnapshots: Number(values["max-snapshots"] ?? 10),
       shots: Number(values.shots ?? 3),
       pace: values.slow ? PACE.slow : PACE.normal,
+      until,
     });
   } else if (cmd === "dossier") {
     const apiBase = apiBaseOf(values.api);

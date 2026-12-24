@@ -30,6 +30,10 @@ export function snapshotUrls(c: Capture) {
   };
 }
 
+export function upTo(caps: Capture[], year: number): Capture[] {
+  return caps.filter((c) => c.year <= year);
+}
+
 export function pickSnapshots(caps: Capture[], max: number): Snapshot[] {
   if (caps.length === 0) return [];
   const sorted = [...caps].sort((a, b) => a.timestamp.localeCompare(b.timestamp));

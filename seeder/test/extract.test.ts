@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import iconv from "iconv-lite";
 import { decodeHtml, extract, cleanTitle, guessPlacement, hasArabic } from "../src/extract.ts";
-import { pickSnapshots, parseCdx } from "../src/wayback.ts";
+import { pickSnapshots, parseCdx, shotPlan, upTo } from "../src/wayback.ts";
 
 describe("decodeHtml", () => {
   it("decodes windows-1256 pages declared in a meta tag", () => {
@@ -125,5 +125,21 @@ describe("wayback helpers", () => {
     expect(snaps).toHaveLength(6);
     expect(snaps[0].captured_at.startsWith("1990")).toBe(true);
     expect(snaps.at(-1)!.captured_at.startsWith("2019")).toBe(true);
+  });
+});
+
+describe("upTo", () => {
+  const caps = [1999, 2005, 2011, 2012, 2020].map((year) => ({ timestamp: `${year}0101000000`, original: "http://a.com/", year }));
+
+  it("keeps only copies up to the given year", () => {
+    expect(upTo(caps, 2011).map((c) => c.year)).toEqual([1999, 2005, 2011]);
+    expect(upTo(caps, 9999)).toEqual(caps);
+  });
+
+  it("keeps later owners out of the links and screenshots", () => {
+    const links = pickSnapshots(upTo(caps, 2005), 10);
+    expect(links.map((s) => s.captured_at.slice(0, 4))).toEqual(["1999", "2005"]);
+    expect(links.at(-1)?.label).toBe("last");
+    expect(shotPlan(upTo(caps, 2005), 3)).toHaveLength(2);
   });
 });
